@@ -84,6 +84,79 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   const cardHeight = Math.round(Math.max(64, Math.min((portrait ? width * 0.4 : height) * 0.17, 128)));
   const chipSize = Math.round(Math.min(cardHeight * 0.62, 60));
 
+  const renderTable = (t: TableInfo) => {
+    const affordable = account.balance >= t.minCoins;
+    const tier = TIER[t.id] ?? TIER_FALLBACK;
+    const cardInfo = !affordable
+      ? `🔒 ${T.needMore(t.minCoins - account.balance)}`
+      : t.multiplier === 0
+        ? T.noCoins
+        : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
+    return (
+      <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, { minHeight: cardHeight }, (!affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
+        {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${tableName(t)}, ${cardInfo}`}
+          disabled={!online || blocked || !affordable}
+          onPress={() => play(t.id)}
+          onPressIn={() => setPressedTable(t.id)}
+          onPressOut={() => setPressedTable(null)}
+          style={styles.cardTap}
+        />
+        {t.id === quick.id && (
+          <View pointerEvents="none" style={styles.badgeWrap}>
+            <Text style={[styles.badge, { backgroundColor: tier.fill, color: tier.ink }]} numberOfLines={1}>
+              {T.recommended}
+            </Text>
+          </View>
+        )}
+        {/* Poker chip carrying the base score; the practice table has none, so it shows the table's initial */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.stake,
+            { width: chipSize, height: chipSize, borderRadius: chipSize / 2, backgroundColor: tier.fill, borderColor: tier.rim },
+          ]}
+        >
+          <Text style={[styles.stakeLabel, { color: tier.ink, fontSize: Math.round(chipSize * 0.32) }]} numberOfLines={1}>
+            {t.multiplier === 0 ? tableName(t).slice(0, 1) : t.baseScore}
+          </Text>
+        </View>
+        <View pointerEvents="box-none" style={styles.cardBody}>
+          <View pointerEvents="none" style={styles.cardLines}>
+            <Text style={[styles.cardName, narrow && styles.cardNameNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {tableName(t)}
+            </Text>
+            {affordable && t.multiplier !== 0 ? (
+              // Wraps between the two figures when the card is too narrow for both.
+              <View style={styles.cardFigures}>
+                <Text style={styles.cardInfo}>{T.baseScoreN(t.baseScore)}</Text>
+                <Text style={styles.cardInfo}>{T.minCoinsN(t.minCoins)}</Text>
+              </View>
+            ) : (
+              <Text style={[styles.cardInfo, !affordable && styles.short]} numberOfLines={2}>
+                {cardInfo}
+              </Text>
+            )}
+            {t.multiplier !== 0 && (
+              <Text style={styles.cardAi} numberOfLines={2}>
+                {T.aiMix[aiMixKind(t.aiSkill)]}
+              </Text>
+            )}
+          </View>
+          {t.multiplier === 0 && (
+            <Pressable accessibilityRole="button" onPress={cycleAiLevel} hitSlop={6}>
+              <Text style={styles.cardAiPick} numberOfLines={2}>
+                {T.aiPick(practiceAiLevel ? T.aiLevels[practiceAiLevel] : T.aiMixed)}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    );
+  };
+
   const body = (
     <>
     {/* Left: the game's face and the one-tap way in */}
@@ -117,78 +190,13 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
     <View style={[styles.tablesArea, portrait && styles.tablesPortrait]}>
       <Text style={styles.heading}>{T.tables}</Text>
       <View style={styles.grid}>
-        {info.tables.map((t) => {
-          const affordable = account.balance >= t.minCoins;
-          const tier = TIER[t.id] ?? TIER_FALLBACK;
-          const cardInfo = !affordable
-            ? `🔒 ${T.needMore(t.minCoins - account.balance)}`
-            : t.multiplier === 0
-              ? T.noCoins
-              : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
-          return (
-            <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, { minHeight: cardHeight }, (!affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
-              {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${tableName(t)}, ${cardInfo}`}
-                disabled={!online || blocked || !affordable}
-                onPress={() => play(t.id)}
-                onPressIn={() => setPressedTable(t.id)}
-                onPressOut={() => setPressedTable(null)}
-                style={styles.cardTap}
-              />
-              {t.id === quick.id && (
-                <View pointerEvents="none" style={styles.badgeWrap}>
-                  <Text style={[styles.badge, { backgroundColor: tier.fill, color: tier.ink }]} numberOfLines={1}>
-                    {T.recommended}
-                  </Text>
-                </View>
-              )}
-              {/* Poker chip carrying the base score; the practice table has none, so it shows the table's initial */}
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.stake,
-                  { width: chipSize, height: chipSize, borderRadius: chipSize / 2, backgroundColor: tier.fill, borderColor: tier.rim },
-                ]}
-              >
-                <Text style={[styles.stakeLabel, { color: tier.ink, fontSize: Math.round(chipSize * 0.32) }]} numberOfLines={1}>
-                  {t.multiplier === 0 ? tableName(t).slice(0, 1) : t.baseScore}
-                </Text>
-              </View>
-              <View pointerEvents="box-none" style={styles.cardBody}>
-                <View pointerEvents="none" style={styles.cardLines}>
-                  <Text style={[styles.cardName, narrow && styles.cardNameNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                    {tableName(t)}
-                  </Text>
-                  {affordable && t.multiplier !== 0 ? (
-                    // Wraps between the two figures when the card is too narrow for both.
-                    <View style={styles.cardFigures}>
-                      <Text style={styles.cardInfo}>{T.baseScoreN(t.baseScore)}</Text>
-                      <Text style={styles.cardInfo}>{T.minCoinsN(t.minCoins)}</Text>
-                    </View>
-                  ) : (
-                    <Text style={[styles.cardInfo, !affordable && styles.short]} numberOfLines={2}>
-                      {cardInfo}
-                    </Text>
-                  )}
-                  {t.multiplier !== 0 && (
-                    <Text style={styles.cardAi} numberOfLines={2}>
-                      {T.aiMix[aiMixKind(t.aiSkill)]}
-                    </Text>
-                  )}
-                </View>
-                {t.multiplier === 0 && (
-                  <Pressable accessibilityRole="button" onPress={cycleAiLevel} hitSlop={6}>
-                    <Text style={styles.cardAiPick} numberOfLines={2}>
-                      {T.aiPick(practiceAiLevel ? T.aiLevels[practiceAiLevel] : T.aiMixed)}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          );
-        })}
+        {/* Explicit pairs keep native layout from collapsing all cards into one row after a resize. */}
+        {info.tables.map((table, i) => i % 2 === 0 && (
+          <View key={table.id} style={styles.tableRow}>
+            {renderTable(table)}
+            {info.tables[i + 1] && renderTable(info.tables[i + 1])}
+          </View>
+        ))}
       </View>
       {/* Two ways to set up a table yourself: alone with AI, or with friends */}
       <View style={styles.roomRow}>
@@ -462,10 +470,10 @@ const styles = StyleSheet.create({
   chipHotText: { color: '#5d4100' },
   tablesArea: { flex: 1, gap: 8, minHeight: 0, justifyContent: 'center' },
   heading: { color: '#e8f5e9', fontSize: 14, fontWeight: '800' },
-  grid: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  grid: { gap: 10 },
+  tableRow: { flexDirection: 'row', gap: 10 },
   card: {
-    flexGrow: 1,
-    flexBasis: '45%',
+    flex: 1,
     borderRadius: 14,
     backgroundColor: 'rgba(0,0,0,0.16)',
     borderWidth: 1.5,
