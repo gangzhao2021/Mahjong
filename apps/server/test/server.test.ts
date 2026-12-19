@@ -5,6 +5,18 @@ import { newHandSeed } from '../src/lobby';
 import { Client, FAST, gameOver, isTable, playAsBot, startServer, type TableMsg } from './helpers';
 
 describe('game server', () => {
+  it('deals only one game when start is tapped twice', async () => {
+    const server = await startServer();
+    const client = await Client.connect(server);
+    await client.hello();
+    const options = { private: { baseScore: 0, handsPerGame: 1 } };
+    client.send({ type: 'startGame', options });
+    client.send({ type: 'startGame', options });
+    await client.next(gameOver);
+    const ids = client.messages.filter(isTable).map((m) => m.table.gameId);
+    expect(new Set(ids).size).toBe(1);
+  });
+
   it('plays a full game against a client and logs replayable hands', async () => {
     const server = await startServer({ ...FAST, timers: { ...FAST.timers, discardMs: 5_000, claimMs: 5_000, swapMs: 5_000, dingqueMs: 5_000 } });
     const client = await Client.connect(server);
