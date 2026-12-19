@@ -7,15 +7,17 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { SERVER_HTTP } from '../config';
 
-let token: string | null = null;
+// Undefined disables reporting until consent is confirmed. Null is a signed-out player.
+let token: string | null | undefined;
 const lastSent = new Map<string, number>();
 
 /** The current session, so reports can be tied to a player (optional). */
-export function setCrashReportToken(t: string | null): void {
+export function setCrashReportToken(t: string | null | undefined): void {
   token = t;
 }
 
 export function reportError(error: unknown, context?: Record<string, unknown>): void {
+  if (token === undefined) return;
   try {
     const e = error instanceof Error ? error : new Error(String(error));
     const message = `${e.name}: ${e.message}`.slice(0, 500);

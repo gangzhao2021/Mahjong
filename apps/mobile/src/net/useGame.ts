@@ -119,32 +119,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
   useEffect(() => {
     unauthorized.current = onUnauthorized;
   }, [onUnauthorized]);
-  const [state, setState] = useState<GameState>({
-    status: 'connecting',
-    playerId: null,
-    table: null,
-    receivedAt: 0,
-    events: [],
-    error: null,
-    chat: [],
-    catalog: null,
-    banterLevel: 'spicy',
-    chatRejected: null,
-    account: null,
-    lastWallet: null,
-    lastRank: null,
-    commitments: {},
-    startRejected: null,
-    pendingResult: null,
-    gameSummary: null,
-    notice: null,
-    rewards: null,
-    friendRoom: null,
-    friendRoomRejected: null,
-    leftReason: null,
-    reported: [],
-    blocked: [],
-  });
+  const [state, setState] = useState<GameState>(initialState);
   const socket = useRef<WebSocket | null>(null);
   const tableRef = useRef<TableSnapshot | null>(null);
   const eventId = useRef(0);
@@ -162,10 +137,12 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
       socket.current = ws;
 
       ws.onopen = () => {
+        if (disposed || socket.current !== ws) return;
         backoff = 1000;
         ws.send(JSON.stringify({ type: 'hello', token, protocol: PROTOCOL_VERSION, locale: getLocale() } satisfies ClientMessage));
       };
       ws.onmessage = (e) => {
+        if (disposed || socket.current !== ws) return;
         let msg: ServerMessage;
         try {
           msg = JSON.parse(String(e.data)) as ServerMessage;
@@ -178,6 +155,8 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
               ...s,
               status: 'online',
               playerId: msg.playerId,
+              // The server sends the current waiting room after welcome, if any.
+              friendRoom: null,
               table: msg.inGame ? s.table : null,
               catalog: msg.catalog,
               banterLevel: msg.banterLevel,
@@ -194,6 +173,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
               receivedAt: at,
               events: [...s.events, ...msg.events.map((event) => ({ id: ++eventId.current, at, event }))].slice(-MAX_EVENTS),
               chat: mergeChat(s.chat, msg.table.chat, msg.table.gameId !== s.table?.gameId, 0),
+              reported: msg.table.gameId !== s.table?.gameId ? [] : s.reported,
               blocked: msg.table.gameId !== s.table?.gameId ? [] : s.blocked,
               commitments: firstCommitment(s.commitments, msg.table),
             }));
@@ -292,6 +272,9 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
       clearTimeout(retry);
       socket.current?.close();
       socket.current = null;
+      // A reconnect keeps the same effect. Signing out ends the entire session.
+      tableRef.current = null;
+      setState(initialState());
     };
   }, [token]);
 
@@ -346,4 +329,33 @@ function firstCommitment(seen: Record<string, string>, table: TableSnapshot): Re
   const key = `${table.gameId}:${table.handIndex}`;
   if (seen[key] || !table.deal.commitment || table.deal.seed !== null) return seen;
   return { ...seen, [key]: table.deal.commitment };
+}
+
+function initialState(): GameState {
+  return {
+    status: 'connecting',
+    playerId: null,
+    table: null,
+    receivedAt: 0,
+    events: [],
+    error: null,
+    chat: [],
+    catalog: null,
+    banterLevel: 'spicy',
+    chatRejected: null,
+    account: null,
+    lastWallet: null,
+    lastRank: null,
+    commitments: {},
+    startRejected: null,
+    pendingResult: null,
+    gameSummary: null,
+    notice: null,
+    rewards: null,
+    friendRoom: null,
+    friendRoomRejected: null,
+    leftReason: null,
+    reported: [],
+    blocked: [],
+  };
 }
