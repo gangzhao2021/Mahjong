@@ -67,7 +67,16 @@ function Main() {
   useEffect(() => {
     void loadConsent().then(setConsented);
   }, []);
-  useEffect(() => setCrashReportToken(token ?? null), [token]);
+  useEffect(() => {
+    if (!consented) return;
+    let live = true;
+    void loadToken().then((t) => live && setToken(t));
+    return () => { live = false; };
+  }, [consented]);
+  useEffect(() => {
+    setCrashReportToken(consented ? token : undefined);
+    return () => setCrashReportToken(undefined);
+  }, [consented, token]);
   // The China build is Chinese only.
   useEffect(() => {
     if (info?.region === 'china' && getLocale() !== 'zh') changeLocale('zh', false);
@@ -84,11 +93,10 @@ function Main() {
       api.config().then(
         (c) => live && setInfo(c),
         () => {
-          retry = setTimeout(load, 3000);
+          if (live) retry = setTimeout(load, 3000);
         },
       );
     void load();
-    void loadToken().then((t) => live && setToken(t));
     return () => {
       live = false;
       clearTimeout(retry);

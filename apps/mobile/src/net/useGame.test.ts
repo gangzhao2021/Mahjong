@@ -1,0 +1,50 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import type { GameState } from './useGame';
+
+// Exercise one connection effect with a controllable socket and explicit cleanup.
+let state: GameState;
+let cleanup: () => void;
+vi.mock('react', () => ({
+  useRef: (current: unknown) => ({ current }),
+  useCallback: (callback: unknown) => callback,
+  useEffect: (effect: () => void | (() => void)) => {
+    const dispose = effect();
+    if (dispose) cleanup = dispose;
+  },
+  useState: (initial: () => GameState) => {
+    state = initial();
+    return [state, (next: GameState | ((s: GameState) => GameState)) => {
+      state = typeof next === 'function' ? next(state) : next;
+    }];
+  },
+}));
+vi.mock('react-native', () => ({ AppState: { addEventListener: () => ({ remove: vi.fn() }) } }));
+vi.mock('../config', () => ({ SERVER_WS: 'ws://localhost' }));
+vi.mock('../strings', () => ({ getLocale: () => 'zh' }));
+
+const { useGame } = await import('./useGame');
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('clears stale waiting rooms on welcome and ignores late messages after logout', () => {
+  const socket = { close: vi.fn(), onmessage: (_event: { data: string }) => {} };
+  vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
+  const receive = (message: unknown) => socket.onmessage({ data: JSON.stringify(message) });
+  const unauthorized = vi.fn();
+  useGame('test-session', unauthorized);
+  const welcome = { type: 'welcome', playerId: 'one', account: { playerId: 'one' }, inGame: false };
+  receive(welcome);
+  receive({ type: 'friendRoom', room: { code: '123456' } });
+  expect(state.friendRoom?.code).toBe('123456');
+  receive(welcome);
+  expect(state.friendRoom).toBeNull();
+
+  receive({ type: 'pendingResult', summary: { gameId: 'previous' } });
+  expect(state.pendingResult).toBeTruthy();
+  cleanup();
+  receive(welcome);
+  receive({ type: 'error', code: 'unauthorized' });
+  expect(socket.close).toHaveBeenCalledOnce();
+  expect(state).toMatchObject({ account: null, playerId: null, pendingResult: null, status: 'connecting' });
+  expect(unauthorized).not.toHaveBeenCalled();
+});
