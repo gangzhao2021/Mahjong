@@ -71,6 +71,31 @@ describe('extracting memories from a hand', () => {
     expect(m.stats).toEqual({ dealIns: 1, wins: 1, selfDraws: 0, bigWins: 1, huaZhu: 0 });
   });
 
+  it('counts only actual opponents on self-draws, with legacy support', () => {
+    const r = result([
+      win({ seat: 1, selfDraw: true, paidBy: [2, 3] }),
+      win({ seat: 0, selfDraw: true, paidBy: [2, 3] }),
+      win({ seat: 2, selfDraw: true }),
+    ], []);
+    const m = extractHandMemory({ humanSeat: 0, characters, result: r, playerName: '阿明' });
+    expect(m.relationships[0]).toMatchObject({ characterWins: 0, playerWins: 0, rivalryDelta: 0 });
+    expect(m.relationships[1]).toMatchObject({ characterWins: 1, playerWins: 1 });
+  });
+
+  it('distinguishes a robbed kong from the next ordinary discard in the same hand', () => {
+    const r = result([
+      win({ seat: 0, from: 1, patterns: ['pingHu', 'qiangGang'] }),
+      win({ seat: 0, from: 1, tile: 6 }),
+      win({ seat: 2, from: 0, patterns: ['pingHu', 'qiangGang'] }),
+    ], []);
+    const m = extractHandMemory({ humanSeat: 0, characters, result: r, playerName: '阿明' });
+    expect(m.events.map((e) => e.kind)).toEqual(['memorable_hand', 'lost_to_player', 'memorable_hand']);
+    expect(m.events[1].summary).toContain('我打7万点炮给阿明');
+    expect(m.events[2].summary).toContain('阿明补杠');
+    expect(m.relationships[0].dealtInToPlayer).toBe(1);
+    expect(m.relationships[1].dealtInByPlayer).toBe(0);
+  });
+
   it('remembers a robbed kong as a memorable hand and the hua zhu as a funny moment', () => {
     const r = result([win({ seat: 0, from: 3, fan: 1, patterns: ['pingHu', 'qiangGang'] })], [{ from: 3, to: 0, amount: 2, reason: 'win' }], [0]);
     const m = extractHandMemory({ humanSeat: 0, characters, result: r, playerName: '阿明' });
