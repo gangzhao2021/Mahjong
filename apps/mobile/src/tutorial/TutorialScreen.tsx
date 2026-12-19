@@ -1,7 +1,7 @@
 /** Lesson menu and the guided lesson view (PRD §27). */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { GameScreen } from '../screens/GameScreen';
@@ -68,7 +68,7 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
         </Text>
         <Btn label={T.tutorial.back} onPress={onExit} />
       </View>
-      <View style={styles.cards}>
+      <ScrollView contentContainerStyle={styles.cards}>
         {LESSONS.map((l, i) => {
           const finished = done.includes(l.id);
           const isNext = l === next;
@@ -92,7 +92,7 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     </Felt>
   );
 }
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   subtitle: { color: '#c8e6c9', fontSize: 13 },
   progress: { color: '#ffd54f', fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
   // Cards keep their own height and sit in the middle: stretched to fill a big screen they were mostly empty.
-  cards: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignContent: 'center', width: '100%', maxWidth: 980, alignSelf: 'center' },
+  cards: { flexGrow: 1, paddingVertical: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignContent: 'center', width: '100%', maxWidth: 980, alignSelf: 'center' },
   card: {
     flexGrow: 1,
     flexBasis: '30%',

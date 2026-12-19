@@ -2,7 +2,7 @@
 import type { AccountSummary, LoginMethod, ServerInfo } from '@mahjong/protocol';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appleAvailable, signInWithApple, signInWithGoogle, signInWithWechat, SignInUnavailable } from '../auth/social';
 import { Btn } from '../components/ActionBar';
@@ -69,44 +69,46 @@ export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
   const keyboard = useKeyboardHeight();
   const insets = useSafeAreaInsets();
   return (
-    <Felt style={[styles.root, { paddingBottom: PADDING + Math.max(0, keyboard - insets.bottom) }]}>
-      <TileFan width={44} />
-      <Text style={styles.title}>{T.appTitle}</Text>
-      <View style={styles.box}>
-        {methods.includes('phone') && <PhoneLogin busy={busy} onSubmit={(phone, code) => run('phone', async () => ({ phone, code }))} onError={setError} />}
-        <View style={formStyles.row}>
-          {methods.includes('wechat') && <Btn label={T.login.wechat} primary disabled={busy} onPress={() => run('wechat', () => credentialsFor('wechat'))} />}
-          {methods.includes('apple') && hasApple && (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-              cornerRadius={20}
-              style={styles.appleButton}
-              onPress={() => run('apple', () => credentialsFor('apple'))}
-            />
-          )}
-          {methods.includes('google') && <Btn label={T.login.google} disabled={busy} onPress={() => run('google', () => credentialsFor('google'))} />}
-          {methods.includes('guest') && (
-            <Btn
-              label={info.region === 'china' ? T.login.guestTrial : T.login.guest}
-              primary={info.region !== 'china'}
-              disabled={busy}
-              onPress={() => run('guest', async () => ({ deviceId: await getDeviceId() }))}
-            />
-          )}
+    <Felt style={{ paddingBottom: Math.max(0, keyboard - insets.bottom) }}>
+      <ScrollView contentContainerStyle={styles.root} keyboardShouldPersistTaps="handled">
+        <TileFan width={44} />
+        <Text style={styles.title}>{T.appTitle}</Text>
+        <View style={styles.box}>
+          {methods.includes('phone') && <PhoneLogin busy={busy} onSubmit={(phone, code) => run('phone', async () => ({ phone, code }))} onError={setError} />}
+          <View style={formStyles.row}>
+            {methods.includes('wechat') && <Btn label={T.login.wechat} primary disabled={busy} onPress={() => run('wechat', () => credentialsFor('wechat'))} />}
+            {methods.includes('apple') && hasApple && (
+              <AppleAuthentication.AppleAuthenticationButton
+                buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                cornerRadius={20}
+                style={styles.appleButton}
+                onPress={() => run('apple', () => credentialsFor('apple'))}
+              />
+            )}
+            {methods.includes('google') && <Btn label={T.login.google} disabled={busy} onPress={() => run('google', () => credentialsFor('google'))} />}
+            {methods.includes('guest') && (
+              <Btn
+                label={info.region === 'china' ? T.login.guestTrial : T.login.guest}
+                primary={info.region !== 'china'}
+                disabled={busy}
+                onPress={() => run('guest', async () => ({ deviceId: await getDeviceId() }))}
+              />
+            )}
+          </View>
+          {error && <Text style={formStyles.error}>{error}</Text>}
+          <Btn label={`📖 ${T.tutorial.fromLogin}`} onPress={onOpenTutorial} />
+          <Text style={formStyles.hint}>{T.login.privacy}</Text>
+          <LegalLinks />
+          {info.region !== 'china' && <LanguagePicker label={false} />}
         </View>
-        {error && <Text style={formStyles.error}>{error}</Text>}
-        <Btn label={`📖 ${T.tutorial.fromLogin}`} onPress={onOpenTutorial} />
-        <Text style={formStyles.hint}>{T.login.privacy}</Text>
-        <LegalLinks />
-        {info.region !== 'china' && <LanguagePicker label={false} />}
-      </View>
-      {info.region === 'china' && (
-        <View style={styles.advisory}>
-          <Text style={styles.advisoryText}>{T.healthAdvice}</Text>
-          <Text style={styles.ageRating}>{T.ageRating(AGE_RATING)}</Text>
-        </View>
-      )}
+        {info.region === 'china' && (
+          <View style={styles.advisory}>
+            <Text style={styles.advisoryText}>{T.healthAdvice}</Text>
+            <Text style={styles.ageRating}>{T.ageRating(AGE_RATING)}</Text>
+          </View>
+        )}
+      </ScrollView>
     </Felt>
   );
 }
@@ -149,12 +151,12 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
 const PADDING = 16;
 
 const styles = StyleSheet.create({
-  root: { alignItems: 'center', justifyContent: 'center', padding: PADDING, gap: 12 },
-  title: { fontSize: 30, fontWeight: '900', color: '#fff8e1' },
-  box: { backgroundColor: 'rgba(253,250,242,0.96)', borderRadius: 16, padding: 16, gap: 12, alignItems: 'center', maxWidth: 560 },
+  root: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: PADDING, gap: 12 },
+  title: { textAlign: 'center', fontSize: 30, fontWeight: '900', color: '#fff8e1' },
+  box: { width: '100%', backgroundColor: 'rgba(253,250,242,0.96)', borderRadius: 16, padding: 16, gap: 12, alignItems: 'center', maxWidth: 560 },
   phone: { gap: 8 },
   appleButton: { width: 200, height: 40 },
-  advisory: { position: 'absolute', bottom: 8, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  advisory: { width: '100%', maxWidth: 560, flexDirection: 'row', alignItems: 'center', gap: 12 },
   advisoryText: { flex: 1, color: '#c8e6c9', fontSize: 11, textAlign: 'center' },
   ageRating: { color: '#1f6b47', backgroundColor: '#fff8e1', fontWeight: '800', fontSize: 12, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, overflow: 'hidden' },
 });

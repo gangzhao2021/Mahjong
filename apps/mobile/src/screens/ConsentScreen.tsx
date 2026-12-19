@@ -5,7 +5,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { LanguagePicker } from '../components/LanguagePicker';
@@ -66,42 +66,45 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
     onAgree();
   };
   return (
-    <Felt style={styles.root}>
-      <View style={styles.box}>
-        <Text style={styles.title}>{T.consent.title}</Text>
-        <Text style={styles.body}>{declined ? T.consent.declined : T.consent.body}</Text>
-        <LegalLinks />
-        {global && <LanguagePicker label={false} />}
-        {global && !declined && (
-          <Pressable style={styles.check} onPress={toggleAge} accessibilityRole="checkbox" accessibilityState={{ checked: oldEnough }} hitSlop={8}>
-            <Text style={styles.checkMark}>{oldEnough ? '☑' : '☐'}</Text>
-            <Text style={styles.body}>{T.consent.ageConfirm(MIN_AGE)}</Text>
-          </Pressable>
-        )}
-        <View style={formStyles.row}>
-          {declined ? (
-            <>
-              <Btn label={`📖 ${T.tutorial.title}`} onPress={onOpenTutorial} />
-              <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
-            </>
-          ) : (
-            <>
-              <Btn label={T.consent.decline} onPress={() => setDeclined(true)} />
-              <Btn label={T.consent.agree} primary disabled={global && !oldEnough} onPress={agree} />
-            </>
+    <Felt>
+      <ScrollView contentContainerStyle={styles.root}>
+        <View style={styles.box}>
+          <Text style={styles.title}>{T.consent.title}</Text>
+          <Text style={styles.body}>{declined ? T.consent.declined : T.consent.body}</Text>
+          <LegalLinks />
+          {global && <LanguagePicker label={false} />}
+          {global && !declined && (
+            <Pressable style={styles.check} onPress={toggleAge} accessibilityRole="checkbox" accessibilityState={{ checked: oldEnough }} hitSlop={8}>
+              <Text style={styles.checkMark}>{oldEnough ? '☑' : '☐'}</Text>
+              <Text style={[styles.body, styles.age]}>{T.consent.ageConfirm(MIN_AGE)}</Text>
+            </Pressable>
           )}
+          <View style={formStyles.row}>
+            {declined ? (
+              <>
+                <Btn label={`📖 ${T.tutorial.title}`} onPress={onOpenTutorial} />
+                <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
+              </>
+            ) : (
+              <>
+                <Btn label={T.consent.decline} onPress={() => setDeclined(true)} />
+                <Btn label={T.consent.agree} primary disabled={global && !oldEnough} onPress={agree} />
+              </>
+            )}
+          </View>
         </View>
-      </View>
+      </ScrollView>
     </Felt>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { alignItems: 'center', justifyContent: 'center', padding: 16 },
-  box: { backgroundColor: 'rgba(253,250,242,0.97)', borderRadius: 16, padding: 20, gap: 14, alignItems: 'center', maxWidth: 560 },
+  root: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  box: { width: '100%', backgroundColor: 'rgba(253,250,242,0.97)', borderRadius: 16, padding: 20, gap: 14, alignItems: 'center', maxWidth: 560 },
   title: { fontSize: 22, fontWeight: '800', color: '#3e2723' },
   body: { color: '#37474f', lineHeight: 22 },
   link: { color: '#1565c0', textDecorationLine: 'underline' },
   check: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  age: { flexShrink: 1 },
   checkMark: { fontSize: 22, color: '#1f6b47' },
 });
