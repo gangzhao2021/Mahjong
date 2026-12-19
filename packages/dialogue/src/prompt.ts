@@ -54,7 +54,7 @@ export const REPLY_JSON_SCHEMA = {
 export function characterSystemPrompt(character: Character, personality: Personality, language: Language = 'zh'): string {
   const english = language === 'en';
   return [
-    `你是手机麻将游戏里的一位 AI 牌友，名叫「${character.name}」。牌局是四川麻将（血战到底）：108 张牌只有万、条、筒，不能吃，开局换三张并定缺，有人胡牌后其余人继续打，直到三家胡牌或牌摸完。`,
+    `你是手机麻将游戏里的一位 AI 牌友，名叫「${character.name}」。牌局是四川麻将，不能吃。具体玩法以本局规则为准。`,
     `你的性格：${personality.name}。${personality.description}`,
     `行为要求：${personality.systemPrompt}`,
     `说话风格：${personality.conversationStyle}`,
@@ -114,6 +114,8 @@ export interface PromptInput {
   level: BanterLevel;
   settings: DialogueSettings;
   humanSeat: Seat;
+  /** Includes friends at a shared table. Defaults to the solo player. */
+  humanSeats?: readonly Seat[];
   nameOf(seat: Seat): string;
   recentChat: ChatLine[];
   handIndex: number;
@@ -126,11 +128,18 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
   const { view, trigger, nameOf } = input;
   const me = view.seat;
 
-  const seats = view.players.map((p) => {
+  const { seats: activeSeats, suits, xueliu, huanSanZhang } = view.ruleSet;
+  const humans = input.humanSeats ?? [input.humanSeat];
+  const variant = xueliu
+    ? '血流成河，胡牌后锁手继续打，可以再胡，直到牌墙摸完'
+    : '血战到底，胡牌后退出本局，直到只剩一家未胡或牌墙摸完';
+  const opening = suits.length < 3 ? '不换三张、不定缺' : huanSanZhang.enabled ? '换三张并定缺' : '不换三张、要定缺';
+  const seats = activeSeats.map((seat) => {
+    const p = view.players[seat];
     const tags = [
-      p.seat === me ? '你自己' : p.seat === input.humanSeat ? '真人玩家' : 'AI 牌友',
-      p.voidSuit !== null ? `缺${suitName(p.voidSuit)}` : '',
-      p.melds.length ? `明牌：${p.melds.map((m) => (m.tile >= 0 ? `${m.type === 'pong' ? '碰' : '杠'}${publicTileName(m.tile)}` : '暗杠')).join('、')}` : '',
+      p.seat === me ? '你自己' : humans.includes(p.seat) ? '真人玩家' : 'AI 牌友',
+      (view.phase === 'play' || view.phase === 'ended') && p.voidSuit !== null ? `缺${suitName(p.voidSuit)}` : '',
+      p.melds.length ? `明牌：${p.melds.map((m) => (m.type !== 'concealedKong' && m.tile >= 0 ? `${m.type === 'pong' ? '碰' : '杠'}${publicTileName(m.tile)}` : '暗杠')).join('、')}` : '',
       p.won ? `已胡牌（${p.won.fan} 番）` : '',
       `本局积分 ${view.scores[p.seat] >= 0 ? '+' : ''}${view.scores[p.seat]}`,
     ].filter(Boolean);
@@ -148,6 +157,7 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
 
   const s = input.settings;
   const parts = [
+    `【规则】${variant}。牌种：${suits.map((suit) => suitName(suit)).join('、')}。${opening}。`,
     `【牌局】第 ${input.handIndex + 1} 局，牌墙剩余 ${view.wallCount} 张。你坐在座位${me}。`,
     '【座位】',
     ...seats,
