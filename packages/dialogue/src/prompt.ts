@@ -16,6 +16,7 @@ export const STICKER_IDS: readonly StickerId[] = ['laugh', 'angry', 'cry', 'cool
 export const MAX_LINE_CHARS = 40;
 
 export interface ChatLine {
+  handIndex?: number;
   seat: Seat;
   target?: Seat | 'table';
   name: string;
@@ -175,7 +176,8 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
     parts.push('<chat_log>');
     for (const line of input.recentChat) {
       const listener = typeof line.target !== 'number' ? '整桌' : `座位${line.target}`;
-      parts.push(`座位${line.seat} ${sanitize(line.name)}${line.fromPlayer ? '（真人玩家）' : ''} → ${listener}：${sanitize(line.text)}`);
+      const hand = line.handIndex === undefined ? '局次未知' : `第${line.handIndex + 1}局`;
+      parts.push(`[${hand}] 座位${line.seat} ${sanitize(line.name)}${line.fromPlayer ? '（真人玩家）' : ''} → ${listener}：${sanitize(line.text)}`);
     }
     parts.push('</chat_log>');
   }
