@@ -85,7 +85,7 @@ export function extractHandMemory(input: HandMemoryInput): { relationships: Rela
   const stats: PlayerHandStats = { dealIns: 0, wins: 0, selfDraws: 0, bigWins: 0, huaZhu: 0 };
 
   for (const w of result.wins) {
-    if (w.from === h) stats.dealIns++;
+    if (w.from === h && !w.patterns.includes('qiangGang')) stats.dealIns++;
     if (w.seat === h) {
       stats.wins++;
       if (w.selfDraw) stats.selfDraws++;
@@ -120,27 +120,31 @@ export function extractHandMemory(input: HandMemoryInput): { relationships: Rela
       if (p.from === h && p.to === c) delta.pointsNet += p.amount;
       if (p.from === c && p.to === h) delta.pointsNet -= p.amount;
     }
-    const robbed = result.wins.some((w) => w.seat === h && w.from === c && w.patterns.includes('qiangGang'));
 
     for (const w of result.wins) {
-      if (w.seat === c && (w.from === h || w.selfDraw)) {
+      const robbed = w.patterns.includes('qiangGang');
+      // Older replays lack paidBy. New self-draws exclude retired winners.
+      const paid = (seat: Seat) => w.selfDraw ? (w.paidBy?.includes(seat) ?? true) : w.from === seat;
+      if (w.seat === c && paid(h)) {
         delta.characterWins++;
         delta.rivalryDelta += 0.03 + 0.02 * w.fan;
         if (w.from === h) {
-          delta.dealtInByPlayer++;
+          if (!robbed) delta.dealtInByPlayer++;
           events.push({
             characterId,
-            kind: 'dealt_in',
-            summary: `${name}打出${publicTileName(w.tile)}点炮，我胡了${handName(w.patterns)}（${w.fan} 番）。`,
+            kind: robbed ? 'memorable_hand' : 'dealt_in',
+            summary: robbed
+              ? `${name}补杠的时候，我抢杠胡了，${w.fan} 番。`
+              : `${name}打出${publicTileName(w.tile)}点炮，我胡了${handName(w.patterns)}（${w.fan} 番）。`,
             importance: Math.min(1, 0.3 + 0.1 * w.fan),
           });
         }
       }
-      if (w.seat === h && (w.from === c || w.selfDraw)) {
+      if (w.seat === h && paid(c)) {
         delta.playerWins++;
         delta.rivalryDelta += 0.04 + 0.03 * w.fan;
         if (w.from === c) {
-          delta.dealtInToPlayer++;
+          if (!robbed) delta.dealtInToPlayer++;
           const summary = robbed
             ? `我补杠的时候被${name}抢杠胡了，${w.fan} 番。`
             : `我打${publicTileName(w.tile)}点炮给${name}，被胡了${handName(w.patterns)}（${w.fan} 番）。`;
@@ -233,6 +237,7 @@ export function reunionWeight(m: CharacterMemory): number {
 }
 
 export function relationLabel(m: CharacterMemory): string {
+  if (m.gamesTogether === 0) return '同桌打过牌，还没一起打完一场';
   if (m.grudge && m.grudge.strength >= 0.5) return '记仇的对手';
   if (m.rivalry >= 0.5) return '死对头';
   if (m.rivalry >= 0.25) return '冤家';
@@ -244,11 +249,12 @@ export function relationLabel(m: CharacterMemory): string {
 export function describeMemory(m: CharacterMemory, playerName: string): string[] {
   if (m.gamesTogether === 0 && !m.events.length && !m.profile) return [];
   const lines = [
-    `关系：${relationLabel(m)}。一起打过 ${m.gamesTogether} 场；${playerName}点过你的炮 ${m.dealtInByPlayer} 次，你点过${playerName}的炮 ${m.dealtInToPlayer} 次；你赢过他 ${m.characterWins} 把，他赢过你 ${m.playerWins} 把。`,
+    `关系：${relationLabel(m)}。一起打过 ${m.gamesTogether} 场；${playerName}点炮给你 ${m.dealtInByPlayer} 次，你点炮给${playerName} ${m.dealtInToPlayer} 次；你从${playerName}手里赢过 ${m.characterWins} 次，${playerName}从你手里赢过 ${m.playerWins} 次。`,
   ];
   if (m.daysSinceLastSeen !== null && m.daysSinceLastSeen >= 7) lines.push(`你们已经 ${Math.round(m.daysSinceLastSeen)} 天没一起打牌了。`);
-  if (m.grudge && m.grudge.strength >= 0.2) lines.push(`你记着仇：${m.grudge.reason}`);
-  for (const e of m.events) lines.push(`往事：${e.summary}`);
+  const grudge = m.grudge && m.grudge.strength >= 0.2 ? m.grudge.reason : null;
+  if (grudge) lines.push(`你记着仇：${grudge}`);
+  for (const e of m.events) if (e.summary !== grudge) lines.push(`往事：${e.summary}`);
   if (m.profile) {
     lines.push(`${playerName}的打牌风格：${m.profile.playStyle}${m.profile.habits.length ? `（${m.profile.habits.join('、')}）` : ''}`);
   }
