@@ -1,5 +1,5 @@
 import type { FriendRoomInfo, ServerMessage } from '@mahjong/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Client, FAST, gameOver, isTable, playAsBot, startServer, type TableMsg } from './helpers';
 
 type FriendMsg = Extract<ServerMessage, { type: 'friendRoom' }>;
@@ -11,6 +11,55 @@ const roomWith = (n: number) => (m: ServerMessage): m is FriendMsg => isFriend(m
 const PATIENT = { ...FAST, timers: { ...FAST.timers, discardMs: 5_000, claimMs: 5_000, swapMs: 5_000, dingqueMs: 5_000 } };
 
 describe('friend rooms', () => {
+  it('deals only one table when the host taps start twice', async () => {
+    const server = await startServer();
+    const host = await Client.connect(server);
+    const guest = await Client.connect(server);
+    await host.hello('device-double-host');
+    await guest.hello('device-double-guest');
+    host.send({ type: 'createFriendRoom', handsPerGame: 1 });
+    const { room } = await host.next(roomWith(1));
+    guest.send({ type: 'joinFriendRoom', code: room!.code });
+    await host.next(roomWith(2));
+    host.send({ type: 'startFriendRoom', fillWithAi: false });
+    host.send({ type: 'startFriendRoom', fillWithAi: false });
+    await guest.next(gameOver);
+    const ids = guest.messages.filter(isTable).map((m) => m.table.gameId);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it('cancels a pending start when the host leaves during account checks', async () => {
+    const server = await startServer();
+    const host = await Client.connect(server);
+    const guest = await Client.connect(server);
+    await host.hello('device-leaving-host');
+    await guest.hello('device-staying-guest');
+    host.send({ type: 'createFriendRoom', handsPerGame: 1 });
+    const { room } = await host.next(roomWith(1));
+    guest.send({ type: 'joinFriendRoom', code: room!.code });
+    await host.next(roomWith(2));
+
+    const accounts = server.services.accounts;
+    const get = accounts.get.bind(accounts);
+    let resume!: () => void;
+    const pending = new Promise<void>((resolve) => { resume = resolve; });
+    const lookup = vi.spyOn(accounts, 'get').mockImplementationOnce(async (id) => {
+      await pending;
+      return get(id);
+    });
+    host.send({ type: 'startFriendRoom' });
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    host.send({ type: 'leaveFriendRoom' });
+    expect((await guest.next(roomWith(1))).room!.members[0].isHost).toBe(true);
+    resume();
+
+    host.send({ type: 'startGame', options: { private: { baseScore: 0, handsPerGame: 1 } } });
+    await host.next(gameOver);
+    expect(guest.messages.filter(isTable)).toHaveLength(0);
+    guest.send({ type: 'startFriendRoom' });
+    expect((await guest.next(isRejected)).reason).toBe('needFriend');
+  });
+
   it('lets a friend join by number and plays a points-only game with both at the table', async () => {
     const server = await startServer(PATIENT);
     const host = await Client.connect(server);

@@ -55,6 +55,8 @@ interface SavedGame {
 export class Lobby {
   /** Active room per player. */
   private rooms = new Map<string, Room>();
+  /** Reserve the player across async account checks and AI memory loading. */
+  private readonly startingSolo = new Set<string>();
   /** Play-time limit timers per player (China minors / guest trial). */
   private limitTimers = new Map<string, NodeJS.Timeout[]>();
   /** Open sockets per player, so an admin action can disconnect them. */
@@ -215,26 +217,32 @@ export class Lobby {
           room.attach(socket, this.seatIn(room, player.id)); // already playing: just resend the table
           return;
         }
-        this.friends.leave(player.id);
-        // Account state may have changed over HTTP since the socket connected (real-name, coins…).
-        const fresh = await this.s.accounts.get(player.id);
-        if (!fresh) return fail('unauthorized', 'Account no longer exists');
-        Object.assign(player, fresh);
-        const check = await checkStart(this.s, player, msg.options);
-        if (!check.ok) return send({ type: 'startRejected', reason: check.reason, detail: check.detail });
-        if (room && !room.multiplayer) room.close();
-        await this.createRoom(player, check.plan, socket);
+        if (this.startingSolo.has(player.id)) return;
+        this.startingSolo.add(player.id);
+        try {
+          this.friends.leave(player.id);
+          // Account state may have changed over HTTP since the socket connected (real-name, coins…).
+          const fresh = await this.s.accounts.get(player.id);
+          if (!fresh) return fail('unauthorized', 'Account no longer exists');
+          Object.assign(player, fresh);
+          const check = await checkStart(this.s, player, msg.options);
+          if (!check.ok) return send({ type: 'startRejected', reason: check.reason, detail: check.detail });
+          if (room && !room.multiplayer) room.close();
+          await this.createRoom(player, check.plan, socket);
+        } finally {
+          this.startingSolo.delete(player.id);
+        }
         return;
       }
       case 'createFriendRoom': {
-        if (room && !room.gameOver && !room.isClosed) return send({ type: 'friendRoomRejected', reason: 'inGame' });
+        if (this.startingSolo.has(player.id) || (room && !room.gameOver && !room.isClosed)) return send({ type: 'friendRoomRejected', reason: 'inGame' });
         const hands = Number.isInteger(msg.handsPerGame) ? Math.min(Math.max(msg.handsPerGame, 1), this.deps.config.maxHandsPerGame) : this.deps.config.defaultHandsPerGame;
         const aiLevel = AI_LEVELS.includes(msg.aiLevel as AiLevel) ? (msg.aiLevel as AiLevel) : null;
         this.friends.create({ playerId: player.id, name: player.nickname, avatar: player.avatar }, hands, msg.xueliu === true, aiLevel);
         return;
       }
       case 'joinFriendRoom': {
-        if (room && !room.gameOver && !room.isClosed) return send({ type: 'friendRoomRejected', reason: 'inGame' });
+        if (this.startingSolo.has(player.id) || (room && !room.gameOver && !room.isClosed)) return send({ type: 'friendRoomRejected', reason: 'inGame' });
         if (typeof msg.code !== 'string') return fail('badMessage', 'Malformed room number');
         const joined = this.friends.join({ playerId: player.id, name: player.nickname, avatar: player.avatar }, msg.code);
         if (typeof joined === 'string') send({ type: 'friendRoomRejected', reason: joined });
@@ -380,7 +388,7 @@ export class Lobby {
     this.sockets.delete(playerId);
   }
 
-  private async createRoom(player: PlayerRow, plan: GamePlan, socket: WebSocket): Promise<Room> {
+  private async createRoom(player: PlayerRow, plan: GamePlan, socket: WebSocket): Promise<void> {
     // Persistent characters; skill is chosen independently per game (PRD §3.2), weighted by the table.
     const chosen = selectCharacters(this.deps.dialogue.roster, 3, this.rng);
     const memories = await this.loadMemories(player.id, chosen.map((c) => c.character.id));
@@ -389,9 +397,8 @@ export class Lobby {
       skill: pickWeighted(plan.aiSkill ?? this.deps.config.skillWeights, this.rng),
       memory: memories.get(c.character.id) ?? null,
     }));
-    const room = this.buildRoom(player, plan, ai, this.languageOf(player.id));
-    room.start(socket);
-    return room;
+    if (socket.readyState !== socket.OPEN || this.stopping) return;
+    this.buildRoom(player, plan, ai, this.languageOf(player.id)).start(socket);
   }
 
   /** What each character remembers about this player (PRD §8). Memory is a bonus: never block a game on it. */
@@ -634,11 +641,19 @@ export class Lobby {
   /** Starts a friend room: members take seats in join order, AI fill the rest. */
   private async startFriendGame(table: FriendTable, hostSocket: WebSocket, fillWithAi = true): Promise<void> {
     const players: { player: PlayerRow; plan: GamePlan }[] = [];
-    for (const m of table.members) {
+    // A member can leave, join or start elsewhere while account checks are pending.
+    const members = table.members.slice();
+    const hostId = table.hostId;
+    const stillWaiting = () =>
+      !this.stopping && hostSocket.readyState === hostSocket.OPEN && this.friends.tableOf(hostId) === table &&
+      table.members.length === members.length && members.every((m, i) => table.members[i] === m);
+    for (const m of members) {
       const p = await this.s.accounts.get(m.playerId);
-      if (!p) continue;
+      if (!stillWaiting()) return;
+      if (!p) return this.sendToPlayer(hostId, { type: 'friendRoomRejected', reason: 'blocked', detail: m.name });
       // Play limits (minors, guest trial, real name) apply to every member, not just the host.
       const check = await checkStart(this.s, p, { private: { baseScore: 0, handsPerGame: table.handsPerGame, rules: { xueliu: table.xueliu } } });
+      if (!stillWaiting()) return;
       if (!check.ok) {
         this.sendToPlayer(table.hostId, { type: 'friendRoomRejected', reason: 'blocked', detail: p.nickname });
         this.sendToPlayer(p.id, { type: 'startRejected', reason: check.reason, detail: check.detail });
