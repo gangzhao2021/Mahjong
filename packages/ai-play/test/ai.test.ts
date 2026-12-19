@@ -137,3 +137,31 @@ describe('dead waits', () => {
     expect(chooseAction(setup(SHORT, true), 'expert', () => 0.5)).toMatchObject({ type: 'discard', tile: nine });
   });
 });
+
+describe('revealed winners', () => {
+  function afterWin(xueliu: boolean) {
+    const hand = customHand({
+      hands: ['123456789m11s59p', '2223334445556m', '2223337778889p', '123456789s11456p'],
+      voids: [2, 2, 1, 0],
+      wall: '5p2s3s4s',
+      turn: 3,
+      drawn: '5p',
+      rules: { xueliu },
+    });
+    return apply(hand, { type: 'zimo', seat: 3 }).state;
+  }
+
+  it('avoids feeding the same locked wait when clearing the void suit in 血流成河', () => {
+    const state = afterWin(true);
+    const [five, nine] = parseTiles('59p');
+    const risky = apply(state, { type: 'discard', seat: 0, tile: five }).state;
+    expect(legalActions(risky, 3).hu).toBe(true);
+    for (const skill of ['intermediate', 'expert'] as const) {
+      expect(chooseAction(viewFor(state, 0), skill, () => 0.5)).toEqual({ type: 'discard', seat: 0, tile: nine });
+    }
+  });
+
+  it('does not defend against a retired winner in 血战到底', () => {
+    expect(chooseAction(viewFor(afterWin(false), 0), 'expert', () => 0.5)).toMatchObject({ type: 'discard', tile: parseTiles('5p')[0] });
+  });
+});
