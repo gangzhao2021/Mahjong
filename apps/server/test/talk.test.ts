@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { DEFAULT_QUICK_PHRASES, LocalModerator, type DialogueReply, type DialogueRequest, type Speaker } from '@mahjong/dialogue';
 import { createRng, DEFAULT_RULESET, createHand, viewFor, type Seat } from '@mahjong/engine';
 import type { ChatEntry, ServerMessage } from '@mahjong/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLlmProvider, loadDialogueConfig } from '../src/dialogueConfig';
 import { AnthropicLlm } from '../src/llm/anthropic';
 import { NoLlm, type LlmProvider } from '../src/llm/provider';
@@ -100,9 +100,10 @@ describe('player chat (PRD §7.1)', () => {
     const reply = await client.next(isChat((e) => e.kind === 'ai' && e.seat === 2 && e.text === '你好呀'));
     expect(reply.entry.target).toBe(0);
 
-    const req = llm.requests.find((r) => r.user.includes('<player_message>'))!;
+    const req = llm.requests.find((r) => r.user.includes('对你说'))!;
     expect(req.tier).toBe('highValue');
-    expect(req.user).toContain('老板你今天手气怎么样？');
+    expect(req.user.split('老板你今天手气怎么样？')).toHaveLength(2);
+    expect(req.user).toContain('target 填 "0"');
     expect(req.user + req.system).not.toMatch(/[1-9][万条筒]/); // no tiles of any hand
   });
 
@@ -162,6 +163,34 @@ describe('player chat (PRD §7.1)', () => {
 });
 
 describe('TableTalk', () => {
+  it('falls back when a model repeats its last long reply to a follow-up', async () => {
+    const { settings, roster } = loadDialogueConfig('global');
+    const character = roster.characters[0];
+    const personality = roster.personalities.find((p) => p.id === character.personalityId)!;
+    const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
+    const text = '这杯茶就等你请了。';
+    const llm = new FakeLlm(() => ({ text, target: '0', sticker: 'tea' }));
+    const talk = new TableTalk({
+      speakers: [{ seat: 1, character, personality }], humanSeat: 0, idleEveryDiscards: 100,
+      settings: { ...settings, aiReplyChance: 0, stickerFrequency: 0 }, llm, moderator: new LocalModerator(),
+      rng: () => 0.5, level: () => 'mild', nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
+      version: () => 0, handIndex: () => 0, emit: () => {},
+    });
+    talk.restoreLog([{ id: 1, at: 1, kind: 'ai', seat: 1, target: 0, text, sticker: null }]);
+    vi.useFakeTimers();
+    try {
+      talk.onPlayerChat('冰的还是热的？', 1);
+      await Promise.all([...talk.pending]);
+      await vi.runAllTimersAsync();
+      expect(llm.requests).toHaveLength(1);
+      expect(talk.chatLog[2]).toMatchObject({ kind: 'ai', seat: 1, target: 0, text: expect.any(String) });
+      expect(talk.chatLog[2].text).not.toBe(text);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('drops an LLM line that arrives after its moment has passed (PRD §6.4)', async () => {
     let release!: (r: DialogueReply) => void;
     const slow: LlmProvider = { name: 'slow', generate: () => new Promise((r) => (release = r)) };

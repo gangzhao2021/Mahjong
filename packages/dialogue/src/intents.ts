@@ -4,7 +4,7 @@ import type { Rng } from './roster';
 import type { DialogueSettings, Personality, SpeechIntent, Trigger } from './types';
 
 /** Triggers where talking about one's own hand makes sense (bluff or honest status). */
-const SELF_TALK: ReadonlySet<Trigger['kind']> = new Set(['idle', 'playerChat', 'playerQuickPhrase', 'dingque', 'aiSpoke', 'pong']);
+const SELF_TALK: ReadonlySet<Trigger['kind']> = new Set(['idle', 'playerQuickPhrase', 'dingque', 'aiSpoke', 'pong']);
 
 /**
  * Chooses what a line should convey (PRD §6.3). Bluffing is decided here from

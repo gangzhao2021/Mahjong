@@ -14,6 +14,7 @@ import {
   noteSpoken,
   planSpeech,
   templateLine,
+  textLength,
   type BanterLevel,
   type ChatLine,
   type DialogueSettings,
@@ -216,7 +217,7 @@ export class TableTalk {
       humanSeat: this.deps.humanSeat,
       nameOf: this.deps.nameOf,
       humanSeats: view.ruleSet.seats.filter((seat) => !this.deps.speakers.some((s) => s.seat === seat)),
-      recentChat: this.recentChat(),
+      recentChat: this.recentChat(trigger),
       handIndex: this.deps.handIndex(),
       memory: speaker.memory,
       language: this.deps.language,
@@ -227,13 +228,17 @@ export class TableTalk {
       .then(async (reply) => {
         if (this.disposed || !this.stillRelevant(trigger)) return;
         const line = reply ? normalizeReply(reply, plan.seat) : null;
-        if (line?.text) {
+        // Long verbatim echoes derail follow-ups. Keep short answers such as "yes" valid.
+        const echo = line?.text && textLength(line.text) > 6 && this.log.slice(-6).some(
+          (entry) => entry.seat === plan.seat && entry.kind === 'ai' && entry.text === line.text,
+        );
+        if (line?.text && !echo) {
           const verdict = await this.deps.moderator.check(line.text, 'aiLine');
           if (verdict.allowed) {
             this.schedule(trigger, plan.seat, line.text, line.sticker, line.target, 'llm');
             return;
           }
-        } else if (line?.sticker) {
+        } else if (!echo && line?.sticker) {
           this.schedule(trigger, plan.seat, null, line.sticker, line.target, 'llm');
           return;
         }
@@ -285,10 +290,13 @@ export class TableTalk {
     this.deps.emit(full, aiSource);
   }
 
-  private recentChat(): ChatLine[] {
-    return this.log
+  private recentChat(trigger: Trigger): ChatLine[] {
+    // These events are recorded immediately before dispatch and quoted in the trigger.
+    const quoted = trigger.kind === 'playerChat' || trigger.kind === 'playerQuickPhrase' || trigger.kind === 'aiSpoke';
+    const history = quoted ? this.log.slice(0, -1) : this.log;
+    return history
       .filter((e) => e.text)
       .slice(-6)
-      .map((e) => ({ seat: e.seat, name: this.deps.nameOf(e.seat), text: e.text!, fromPlayer: e.kind !== 'ai' }));
+      .map((e) => ({ seat: e.seat, target: e.target, name: this.deps.nameOf(e.seat), text: e.text!, fromPlayer: e.kind !== 'ai' }));
   }
 }

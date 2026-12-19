@@ -172,6 +172,13 @@ describe('speech intents (bluffing without leaking tiles)', () => {
     expect(chooseIntent(truth('ready'), p, SETTINGS, trigger, () => 0).kind).toBe('complainBadHand');
   });
 
+  it('does not force a bluff or hand update into a player conversation', () => {
+    const p = personality('liar', { bluffTendency: 1 });
+    for (const roll of [0, 0.49, 0.9]) {
+      expect(chooseIntent(truth('ready'), p, SETTINGS, { ...trigger, kind: 'playerChat' }, () => roll)).toEqual({ kind: 'react' });
+    }
+  });
+
   it('never bluffs when bluffing is turned off globally', () => {
     const p = personality('liar', { bluffTendency: 1 });
     const intent = chooseIntent(truth('weak'), p, { ...SETTINGS, bluffIntensity: 0 }, trigger, () => 0);
@@ -232,6 +239,24 @@ describe('LLM prompt', () => {
     expect(req.user).toContain('不换三张');
     expect(req.user).toContain('座位2 小美：真人玩家');
     expect(req.user).toContain('座位3 阿强：AI 牌友');
+  });
+
+  it('distinguishes a side conversation from a follow-up for the speaker', () => {
+    const req = buildDialogueRequest({
+      ...base,
+      trigger: { kind: 'playerChat', subject: 0, object: 1, text: '冰的还是热的？', importance: 'high', version: 1, handIndex: 0 },
+      recentChat: [
+        { seat: 1, name: '老王', target: 0, text: '我喝茶。', fromPlayer: false },
+        { seat: 2, name: '小美', target: 3, text: '我只喝白水。', fromPlayer: true },
+      ],
+    });
+    expect(req.user).toContain('座位1 老王 → 座位0：我喝茶。');
+    expect(req.user).toContain('座位2 小美（真人玩家） → 座位3：我只喝白水。');
+    expect(req.user).toContain('对你说');
+    const aside = buildDialogueRequest({
+      ...base, trigger: { kind: 'playerChat', subject: 0, object: 3, importance: 'high', version: 1, handIndex: 0 },
+    });
+    expect(aside.user).toContain('对座位3说');
   });
 
   it('keeps the system prompt identical across requests (cacheable)', () => {
