@@ -134,6 +134,30 @@ describe('friend rooms', () => {
     expect(table.table.seats.filter((s) => !s.isHuman && !s.empty).map((s) => s.skill)).toEqual(['expert', 'expert']);
   });
 
+  it('preserves both chat targets without storing friend-room quotes as solo memories', async () => {
+    const server = await startServer(PATIENT);
+    const record = vi.spyOn(server.services.memory, 'recordQuote');
+    const host = await Client.connect(server);
+    const friend = await Client.connect(server);
+    await host.hello('device-quote-host');
+    await friend.hello('device-quote-friend');
+    host.send({ type: 'createFriendRoom', handsPerGame: 1 });
+    const { code } = (await host.next(roomWith(1))).room!;
+    friend.send({ type: 'joinFriendRoom', code });
+    await host.next(roomWith(2));
+    host.send({ type: 'startFriendRoom' });
+    await host.next(isTable);
+    await friend.next(isTable);
+
+    const playerLine = (m: ServerMessage): m is Extract<ServerMessage, { type: 'chat' }> => m.type === 'chat' && m.entry.kind === 'player';
+    host.send({ type: 'chat', text: '我请你喝龙井', target: 1 });
+    expect((await friend.next(playerLine)).entry).toMatchObject({ seat: 0, target: 1 });
+    friend.send({ type: 'chat', text: '我请你吃橘子', target: 0 });
+    const reply = await host.next((m): m is Extract<ServerMessage, { type: 'chat' }> => playerLine(m) && m.entry.seat === 1);
+    expect.soft(reply.entry.target).toBe(0);
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it("lets a player report a friend's line and block them, hiding their chat from then on", async () => {
     const server = await startServer(PATIENT);
     const host = await Client.connect(server);

@@ -295,7 +295,10 @@ export class Lobby {
         if (typeof msg.text !== 'string') return fail('badMessage', 'Malformed chat');
         const text = msg.text.trim();
         if (textLength(text) > this.deps.dialogue.chat.maxLength) return send({ type: 'chatRejected', reason: 'tooLong' });
-        const target: Seat | 'table' = [1, 2, 3].includes(msg.target as number) ? (msg.target as Seat) : 'table';
+        const seat = this.seatIn(room, player.id);
+        const recipient = msg.target;
+        const target = typeof recipient === 'number' && recipient !== seat &&
+          (room.playerAt(recipient) !== null || room.aiSeats.some((ai) => ai.seat === recipient)) ? recipient : 'table';
         const admitted = this.chatGuard.admit(player.id);
         if (admitted) return send({ type: 'chatRejected', reason: admitted });
         // Moderate before any AI or display sees it (PRD §7.1).
@@ -312,7 +315,7 @@ export class Lobby {
           ]);
           return send({ type: 'chatRejected', reason: this.chatGuard.isSuspended(player.id) ? 'suspended' : 'blocked' });
         }
-        room.playerChat(text, target, this.seatIn(room, player.id));
+        room.playerChat(text, target, seat);
         return;
       }
       case 'quickPhrase': {
@@ -458,6 +461,8 @@ export class Lobby {
             .catch((error) => console.error('Writing chat log failed:', error));
         },
         onPlayerQuote: (text, target) => {
+          // Friend rooms neither load nor contribute to solo character memories.
+          if (room.multiplayer) return;
           const characterId = target === 'table' ? null : (room.aiSeats.find((a) => a.seat === target)?.characterId ?? null);
           void this.s.memory.recordQuote(player.id, characterId, text, room.id).catch((e) => console.error('Memory update failed:', e));
         },
