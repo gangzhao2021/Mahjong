@@ -77,11 +77,12 @@ export function planSpeech(trigger: Trigger, speakers: Speaker[], ctx: PlanConte
 
   const frequency = trigger.kind === 'idle' ? s.proactiveFrequency : s.conversationFrequency;
   const quietFactor = ctx.level === 'quiet' ? 0.4 : 1;
+  let remaining = s.llmPerHand - state.llmRequestsThisHand;
 
   // A reunion greeting comes from the one character chosen for it.
   if (trigger.kind === 'reunion') {
     const sp = speakers.find((x) => x.seat === trigger.subject);
-    return sp ? [{ seat: sp.seat, mode: chooseMode(trigger, sp, ctx) }] : [];
+    return sp ? [{ seat: sp.seat, mode: chooseMode(trigger, sp, ctx, remaining) }] : [];
   }
 
   const candidates = speakers
@@ -99,15 +100,20 @@ export function planSpeech(trigger: Trigger, speakers: Speaker[], ctx: PlanConte
     .sort((a, b) => b.p - a.p);
 
   const limit = trigger.kind === 'aiSpoke' ? 1 : Math.max(1, s.maxSpeakersPerTrigger);
-  return candidates.slice(0, limit).map(({ sp }) => ({ seat: sp.seat, mode: chooseMode(trigger, sp, ctx) }));
+  return candidates.slice(0, limit).map(({ sp }) => {
+    const mode = chooseMode(trigger, sp, ctx, remaining);
+    // Reserve locally. The server charges the actual request on dispatch.
+    if (mode === 'llm') remaining--;
+    return { seat: sp.seat, mode };
+  });
 }
 
-function chooseMode(trigger: Trigger, sp: Speaker, ctx: PlanContext): SpeechMode {
-  const { settings: s, state, rng } = ctx;
-  if (rng() < sp.personality.stickerTendency * s.stickerFrequency * 0.35) return 'sticker';
+function chooseMode(trigger: Trigger, sp: Speaker, ctx: PlanContext, remaining: number): SpeechMode {
+  const { settings: s, rng } = ctx;
+  if (sp.personality.stickers.length && rng() < sp.personality.stickerTendency * s.stickerFrequency * 0.35) return 'sticker';
   // Quiet: stickers and short template reactions only — no LLM dialogue (PRD §7).
   if (ctx.level === 'quiet' || !ctx.llmAvailable) return 'template';
-  if (state.llmRequestsThisHand >= s.llmPerHand) return 'template';
+  if (remaining <= 0) return 'template';
   const wantsLlm =
     trigger.kind === 'playerChat' ||
     trigger.importance === 'high' ||

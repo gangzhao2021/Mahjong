@@ -322,6 +322,22 @@ describe('director', () => {
     expect(plan(t, { state })).toEqual([{ seat: 2, mode: 'template' }]);
   });
 
+  it('shares the last LLM request across speakers without charging during planning', () => {
+    const t: Trigger = { kind: 'bigWin', importance: 'high', subject: 1, object: 2, version: 0, handIndex: 0 };
+    const state = { ...newDirectorState(), llmRequestsThisHand: SETTINGS.llmPerHand - 1 };
+    expect(plan(t, { state, rng: () => 0 }).map((p) => p.mode)).toEqual(['llm', 'template']);
+    expect(state.llmRequestsThisHand).toBe(SETTINGS.llmPerHand - 1);
+  });
+
+  it('does not schedule a sticker-only reply from an empty sticker list', () => {
+    const t: Trigger = { kind: 'playerChat', importance: 'high', subject: 0, object: 1, version: 0, handIndex: 0 };
+    const speaker = { ...speakers[0], personality: personality('p', { stickerTendency: 1, stickers: [] }) };
+    const settings = { ...SETTINGS, stickerFrequency: 1 };
+    expect(planSpeech(t, [speaker], {
+      now: 100_000, level: 'spicy', settings, state: newDirectorState(), llmAvailable: false, rng: () => 0,
+    })).toEqual([{ seat: 1, mode: 'template' }]);
+  });
+
   it('caps speakers per event and honours the table cooldown', () => {
     const chatty = speakers.map((s) => ({ ...s, personality: personality('p', { talkFrequency: 1 }) }));
     const t: Trigger = { kind: 'bigWin', importance: 'low', subject: 1, fan: 3, version: 0, handIndex: 0 };
