@@ -10,7 +10,7 @@ Use one PR per independently reversible item. Work from the repository root. Res
 ## Start or resume
 
 - Inspect `git status --short --branch` and the diff, including staged and untracked work. Preserve unrelated edits and branches. Use a separate worktree if isolation is needed.
-- For a new item, run `git fetch origin` and `git switch --no-track -c codex/<short-name> origin/main`. For follow-ups on your open PR, verify its branch and continue there.
+- For a new item, run `git fetch origin` and `git switch --no-track -c <branch> origin/main`. Use `codex/<short-name>` in Codex or `claude/<short-name>` in Claude Code. For follow-ups on your open PR, verify its branch and continue there.
 - Identify the observable result and how to verify it. For a policy strength change, measure the baseline before editing.
 
 ## Verify the change
@@ -31,7 +31,7 @@ pnpm test
 
 Stage only intended changes. Inspect `git diff --cached` and `git diff --cached --check`. Write an English commit summary and rationale. Include a Co-Authored-By trailer only when supplied by the session.
 
-Push the task branch with `git push -u origin <branch>`. Record the pushed SHA with `git rev-parse HEAD`. Open a new draft PR targeting `main` or update the existing one. Write a Chinese description covering the reason, change, verification, limitations and any numbered review item. End the body with “Generated with Codex”.
+Push the task branch with `git push -u origin <branch>`. Record the pushed SHA with `git rev-parse HEAD`. Open a new draft PR targeting `main` or update the existing one. Write a Chinese description covering the reason, change, verification, limitations and any numbered review item. End the body with the creating tool's attribution, “Generated with Codex” or “Generated with Claude Code”.
 
 ## Check CI and merge
 
