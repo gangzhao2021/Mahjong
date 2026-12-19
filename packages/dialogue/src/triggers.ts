@@ -38,7 +38,7 @@ export function detectTriggers(events: readonly GameEvent[], ctx: TriggerContext
           importance: 'low',
           subject: e.seat,
           object: e.from,
-          tile: e.tile ?? undefined,
+          tile: e.kongType === 'concealedKong' ? undefined : e.tile ?? undefined,
         });
         break;
       case 'kongRobbed':

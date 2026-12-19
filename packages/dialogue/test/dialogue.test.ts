@@ -206,6 +206,34 @@ describe('LLM prompt', () => {
     expect(req.tier).toBe('routine');
   });
 
+  it('never names a concealed kong from the player event or the speaking seat', () => {
+    const view = viewFor(hand, 1);
+    view.players[1].melds = [{ type: 'concealedKong', tile: 4 }, { type: 'pong', tile: 7 }];
+    const [trigger] = detectTriggers(
+      [{ type: 'kong', seat: 0, kongType: 'concealedKong', tile: 8, payments: [] }],
+      { view: viewFor(hand, 0), humanSeat: 0, version: 1, handIndex: 0 },
+    );
+    const req = buildDialogueRequest({ ...base, view, trigger });
+    expect(req.user).not.toMatch(/[59]万/);
+    expect(trigger.tile).toBeUndefined();
+    expect(req.user).toContain('暗杠');
+    expect(req.user).toContain('碰8万');
+  });
+
+  it('describes the actual rules and distinguishes friends from AI seats', () => {
+    const view = viewFor(hand, 1);
+    view.ruleSet = { ...view.ruleSet, xueliu: true, huanSanZhang: { enabled: false, direction: 'random' } };
+    const req = buildDialogueRequest({
+      ...base, view, humanSeats: [0, 2],
+      trigger: { kind: 'playerChat', subject: 2, importance: 'high', version: 1, handIndex: 0 },
+    });
+    expect(req.system).not.toContain('血战到底');
+    expect(req.user).toContain('血流成河');
+    expect(req.user).toContain('不换三张');
+    expect(req.user).toContain('座位2 小美：真人玩家');
+    expect(req.user).toContain('座位3 阿强：AI 牌友');
+  });
+
   it('keeps the system prompt identical across requests (cacheable)', () => {
     const a = buildDialogueRequest({ ...base, trigger: { kind: 'idle', importance: 'low', version: 0, handIndex: 0 } });
     const b = buildDialogueRequest({ ...base, level: 'mild', trigger: { kind: 'bigWin', importance: 'high', subject: 2, fan: 4, version: 9, handIndex: 2 } });

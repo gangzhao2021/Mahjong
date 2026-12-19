@@ -103,7 +103,7 @@ export class TableTalk {
     this.handle(this.trigger('handStart', 'low'));
   }
 
-  /** Events must already be redacted for the human seat (public information only). */
+  /** Events must contain only public information. */
   onEvents(events: GameEvent[]): void {
     const view = this.deps.viewFor(this.deps.humanSeat);
     const triggers = detectTriggers(events, {
@@ -215,6 +215,7 @@ export class TableTalk {
       settings: this.deps.settings,
       humanSeat: this.deps.humanSeat,
       nameOf: this.deps.nameOf,
+      humanSeats: view.ruleSet.seats.filter((seat) => !this.deps.speakers.some((s) => s.seat === seat)),
       recentChat: this.recentChat(),
       handIndex: this.deps.handIndex(),
       memory: speaker.memory,
