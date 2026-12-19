@@ -57,6 +57,9 @@ export interface TalkDeps {
   onPlayerQuote?(text: string, target: Seat | 'table'): void;
 }
 
+// Older checkpoints contain plain ChatEntry objects with no hand attribution.
+export type SavedChatEntry = ChatEntry & { handIndex?: number };
+
 const CHAT_LOG_SIZE = 30;
 
 const weight = (s: Speaker) => (s.memory ? reunionWeight(s.memory) : 0);
@@ -65,7 +68,7 @@ const LINE_GAP_MS = 1200;
 
 export class TableTalk {
   private state = newDirectorState();
-  private log: ChatEntry[] = [];
+  private log: SavedChatEntry[] = [];
   private nextId = 1;
   private discardsSinceLine = 0;
   private nextFreeAt = 0;
@@ -81,16 +84,24 @@ export class TableTalk {
   }
 
   get chatLog(): ChatEntry[] {
+    return this.log.map(({ handIndex: _hand, ...entry }) => entry);
+  }
+
+  get savedChat(): SavedChatEntry[] {
     return [...this.log];
   }
 
   /** Continues a table conversation saved before a server restart. */
-  restoreLog(entries: ChatEntry[]): void {
+  restoreLog(entries: SavedChatEntry[]): void {
     this.log = entries.slice(-CHAT_LOG_SIZE);
     this.nextId = Math.max(0, ...entries.map((e) => e.id)) + 1;
   }
 
   onHandStart(): void {
+    // A queued reaction to the previous settlement should not start a new conversation.
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers.clear();
+    this.nextFreeAt = 0;
     this.state.llmRequestsThisHand = 0;
     this.discardsSinceLine = 0;
     // First hand of a game: the character with the most history greets the player (PRD §8).
@@ -253,7 +264,7 @@ export class TableTalk {
 
   /** Drop lines whose moment has passed (PRD §6.4). */
   private stillRelevant(trigger: Trigger): boolean {
-    if (trigger.handIndex !== this.deps.handIndex()) return trigger.kind === 'handEnd' || trigger.kind === 'huaZhu';
+    if (trigger.handIndex !== this.deps.handIndex()) return false;
     return this.deps.version() - trigger.version <= this.deps.settings.relevanceWindowActions;
   }
 
@@ -285,7 +296,7 @@ export class TableTalk {
 
   private record(entry: Omit<ChatEntry, 'id' | 'at'>, aiSource: AiLineSource | null = null): void {
     const full: ChatEntry = { ...entry, id: this.nextId++, at: this.now() };
-    this.log.push(full);
+    this.log.push({ ...full, handIndex: this.deps.handIndex() });
     if (this.log.length > CHAT_LOG_SIZE) this.log.shift();
     this.deps.emit(full, aiSource);
   }
@@ -297,6 +308,6 @@ export class TableTalk {
     return history
       .filter((e) => e.text)
       .slice(-6)
-      .map((e) => ({ seat: e.seat, target: e.target, name: this.deps.nameOf(e.seat), text: e.text!, fromPlayer: e.kind !== 'ai' }));
+      .map((e) => ({ handIndex: e.handIndex, seat: e.seat, target: e.target, name: this.deps.nameOf(e.seat), text: e.text!, fromPlayer: e.kind !== 'ai' }));
   }
 }

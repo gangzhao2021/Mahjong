@@ -85,6 +85,8 @@ describe('server restart (games in progress survive)', () => {
     const hostBefore = (await host.next(myTurn)).table;
     const friendBefore = (await friend.next(myTurn)).table;
     await new Promise((r) => setTimeout(r, 300)); // let the checkpoint write
+    friend.send({ type: 'chat', text: '我请你吃橘子', target: 2 });
+    await host.next((m): m is ServerMessage => m.type === 'chat' && m.entry.text === '我请你吃橘子');
     await first.close();
 
     const second = await startServer(PATIENT, { db });
@@ -99,5 +101,8 @@ describe('server restart (games in progress survive)', () => {
     expect([hostAfter.mySeat, friendAfter.mySeat]).toEqual([hostBefore.mySeat, friendBefore.mySeat]);
     expect(friendAfter.view.players[friendAfter.mySeat].hand).toEqual(friendBefore.view.players[friendBefore.mySeat].hand);
     expect(hostAfter.stake.kind).toBe('friend');
+    const quote = hostAfter.chat.find((e) => e.text === '我请你吃橘子');
+    expect(quote).toMatchObject({ seat: 1, target: 2 });
+    expect(quote).not.toHaveProperty('handIndex');
   });
 });

@@ -163,6 +163,44 @@ describe('player chat (PRD §7.1)', () => {
 });
 
 describe('TableTalk', () => {
+  it('keeps the hand and recipient of each turn across a restart and cancels stale replies', async () => {
+    const { settings, roster } = loadDialogueConfig('global');
+    const character = roster.characters[0];
+    const personality = roster.personalities.find((p) => p.id === character.personalityId)!;
+    const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
+    const llm = new FakeLlm();
+    let index = 0;
+    const create = () => new TableTalk({
+      speakers: [{ seat: 1, character, personality }], humanSeat: 0, idleEveryDiscards: 100,
+      settings: { ...settings, conversationFrequency: 0, stickerFrequency: 0, aiReplyChance: 0 },
+      llm, moderator: new LocalModerator(), rng: () => 0.5, level: () => 'mild',
+      nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
+      version: () => 0, handIndex: () => index, emit: () => {},
+    });
+    vi.useFakeTimers();
+    const first = create();
+    const second = create();
+    try {
+      first.onPlayerChat('我请你吃橘子', 1, 2);
+      await Promise.all([...first.pending]);
+      index++;
+      first.onHandStart();
+      await vi.runAllTimersAsync();
+      expect(first.chatLog).toHaveLength(1);
+      second.restoreLog(first.savedChat);
+      second.onPlayerChat('我请你喝茶', 1);
+      second.onPlayerChat('刚才谁请你喝茶？', 1, 2);
+      await Promise.all([...second.pending]);
+      const prompt = llm.requests.at(-1)!.user;
+      expect(prompt).toContain('[第1局] 座位2 P2（真人玩家） → 座位1：我请你吃橘子');
+      expect(prompt).toContain('[第2局] 座位0 P0（真人玩家） → 座位1：我请你喝茶');
+    } finally {
+      first.dispose();
+      second.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('falls back when a model repeats its last long reply to a follow-up', async () => {
     const { settings, roster } = loadDialogueConfig('global');
     const character = roster.characters[0];

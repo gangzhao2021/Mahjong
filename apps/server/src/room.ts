@@ -34,7 +34,7 @@ import type { LlmProvider } from './llm/provider';
 import { after, type Cancel, type Pacer } from './pacer';
 import { AiSeat, EmptySeat, HumanSeat, type SeatController } from './seats';
 import type { HandLog, HandLogStore } from './store';
-import { TableTalk, type AiLineSource } from './talk';
+import { TableTalk, type AiLineSource, type SavedChatEntry } from './talk';
 
 export interface AiSeatSpec {
   character: Character;
@@ -103,7 +103,7 @@ export interface RoomCheckpoint {
   hand: HandState;
   log: HandLog;
   autoPlay: boolean;
-  chat: ChatEntry[];
+  chat: SavedChatEntry[];
   /** Friend rooms: the other real players' seats and 托管 state. */
   guests?: { seat: Seat; playerId: string; autoPlay: boolean }[];
 }
@@ -204,6 +204,7 @@ export class Room {
       handIndex: () => this.handIndex,
       emit: (entry, aiSource) => {
         for (const h of this.humans) if (!this.hides(h.ctrl.playerId, entry.seat)) h.ctrl.send({ type: 'chat', entry });
+        this.opts.onChange?.(this);
         opts.talk.onLine?.(entry, this.seats[entry.seat].info.name, aiSource);
       },
       onMemoryUsed: opts.talk.onMemoryUsed,
@@ -235,7 +236,7 @@ export class Room {
       hand: this.hand,
       log: this.log,
       autoPlay: this.stateOf(this.humanSeat).autoPlay,
-      chat: this.talk.chatLog,
+      chat: this.talk.savedChat,
       guests: this.humans.filter((h) => h.seat !== this.humanSeat).map((h) => ({ seat: h.seat, playerId: h.ctrl.playerId, autoPlay: h.autoPlay })),
     };
   }
