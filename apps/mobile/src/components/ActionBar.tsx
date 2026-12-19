@@ -188,11 +188,14 @@ function ClaimFan({
         const look = CLAIM_STYLE[option];
         const isSuggested = suggested === option;
         const size = option === 'pass' ? Math.round(button * 0.86) : button;
+        const label = CLAIM_LABEL[option]();
+        // Leave room for four-letter labels and the suggested action's border.
+        const fontSize = Math.round(size * (label.length > 1 ? 0.3 : option === 'pass' ? 0.36 : 0.44));
         return (
           <Pressable
             key={option}
             accessibilityRole="button"
-            accessibilityLabel={CLAIM_LABEL[option]()}
+            accessibilityLabel={label}
             onPress={() => {
               playSfx('tap', 0.5);
               onAct(option);
@@ -214,7 +217,9 @@ function ClaimFan({
               pressed && styles.pressed,
             ]}
           >
-            <Text style={[styles.fanText, { color: look.ink, fontSize: Math.round(size * (option === 'pass' ? 0.36 : 0.44)) }]}>{CLAIM_LABEL[option]()}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.fanText, { color: look.ink, fontSize }]}>
+              {label}
+            </Text>
           </Pressable>
         );
       })}
