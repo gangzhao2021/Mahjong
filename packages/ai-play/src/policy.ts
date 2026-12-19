@@ -11,6 +11,8 @@
  *                  weaker at 血战, where three players win almost every hand.
  */
 import {
+  isSevenPairsShape,
+  isStandardShape,
   rankOf,
   suitOf,
   SUITS,
@@ -103,6 +105,20 @@ function dangerOf(view: HandView, tile: Tile, seen: number[]): number {
   return danger;
 }
 
+// In 血流成河 a winner's exposed hand is locked. Check the shape without
+// guessing the identity of any concealed kong. The void suit rules out a third suit.
+function lockedWaitPenalty(view: HandView, tile: Tile): number {
+  if (!view.ruleSet.xueliu) return 0;
+  let penalty = 0;
+  for (const p of view.players) {
+    if (p.seat === view.seat || !p.won || !p.hand || p.voidSuit === suitOf(tile)) continue;
+    const counts = toCounts([...p.hand, tile]);
+    // Prefer a safer discard without sacrificing a step of progress.
+    if (isSevenPairsShape(counts, p.melds.length) || isStandardShape(counts)) penalty += 20;
+  }
+  return penalty;
+}
+
 /** Bonus for keeping a hand on track for valuable patterns (expert only). */
 function valueBonus(counts: number[], voidSuit: Suit | null, meldTiles: Tile[]): number {
   const perSuit = SUITS.map((s) => {
@@ -139,10 +155,11 @@ export function rankDiscards(view: HandView, candidates: Tile[], skill: SkillLev
   const wallLeft = view.wallCount;
 
   const scored = candidates.map((tile): DiscardScore => {
+    const penalty = skill === 'beginner' ? 0 : lockedWaitPenalty(view, tile);
     if (suitOf(tile) === me.voidSuit) {
       // Forced void-suit discard: among those, throw the safest (most seen) first.
       const d = dangerOf(view, tile, seen);
-      return { tile, shanten: 0, acceptance: 0, score: seen[tile] * 2 - d * 10 };
+      return { tile, shanten: 0, acceptance: 0, score: seen[tile] * 2 - d * 10 - penalty };
     }
     const after = countsWithout(counts, tile);
     const sh = shanten(after, me.meldCount);
@@ -155,7 +172,7 @@ export function rankDiscards(view: HandView, candidates: Tile[], skill: SkillLev
     if (skill !== 'beginner') {
       const late = wallLeft < 30 ? 1 : 0.3;
       const defenceWeight = 15 * late;
-      score -= dangerOf(view, tile, seen) * defenceWeight;
+      score -= dangerOf(view, tile, seen) * defenceWeight + penalty;
     }
     if (skill === 'expert') score += 8 * valueBonus(after, me.voidSuit, meldTiles);
     return { tile, shanten: sh, acceptance: acc, score };
