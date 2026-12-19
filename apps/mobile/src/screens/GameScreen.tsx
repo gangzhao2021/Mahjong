@@ -135,7 +135,8 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   // Shortcut moves, at most one per view version, after a short beat so the player sees what happened.
   const autoActed = useRef(-1);
   // Memoised on the view: a fresh object every countdown tick would restart the timer below forever.
-  const shortcut = useMemo(() => (table.autoPlay || me.won ? null : autoMove(view, auto)), [table.autoPlay, me.won, view, auto]);
+  const inTutorial = table.gameId.startsWith('tutorial-');
+  const shortcut = useMemo(() => (inTutorial || table.autoPlay || me.won ? null : autoMove(view, auto)), [inTutorial, table.autoPlay, me.won, view, auto]);
   useEffect(() => {
     if (!shortcut || autoActed.current === view.version) return;
     const timer = setTimeout(() => {
@@ -179,7 +180,6 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   const readyAfter = useMemo(() => (settings.markReady && !table.autoPlay ? readyDiscards(view) : []), [view, settings.markReady, table.autoPlay]);
   useCueSounds({ view, handKey: `${table.gameId}:${table.handIndex}`, countdown: myTurnTimer, timeRunningOut, autoPlay: table.autoPlay });
   // Lessons explain each step themselves, so the one-time tips stay out of the tutorial.
-  const inTutorial = table.gameId.startsWith('tutorial-');
   const tip = useTipPending(table.autoPlay || inTutorial ? null : tipFor(view));
   const tipId = tip ? tipFor(view) : null;
   // Once a hand has ended its scores are already part of the game totals.
@@ -281,7 +281,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
     else if (autoOpen) setAutoOpen(false);
     else if (trackerOpen) setTrackerOpen(false);
     else if (chatOpen) showChat(false);
-    else if (table.gameOver) game.leaveGame();
+    else if (inTutorial || table.gameOver) game.leaveGame();
     else setConfirmLeave(true);
     return true;
   });
@@ -323,10 +323,16 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
       {/* Top row: menu, opposite player, hand info */}
       <View style={[styles.topRow, portrait && styles.topRowPortrait]}>
         <View style={styles.menu}>
-          {!compactMenu && leaveButton()}
-          <Btn label={T.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
-          <Btn label={`💬 ${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
-          {compactMenu ? <Btn label="⋯" primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
+          {inTutorial ? (
+            <Btn label={T.tutorial.back} onPress={game.leaveGame} />
+          ) : (
+            <>
+              {!compactMenu && leaveButton()}
+              <Btn label={T.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
+              <Btn label={`💬 ${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
+              {compactMenu ? <Btn label="⋯" primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
+            </>
+          )}
         </View>
         {!portrait && (
           <View style={styles.topSeat} onLayout={(e) => setTopSeatWidth(e.nativeEvent.layout.width)}>
