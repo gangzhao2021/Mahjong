@@ -216,7 +216,13 @@ export class MemoryStore {
     const result = new Map<string, CharacterMemory>();
     for (const id of characterIds) {
       const r = rels.find((x) => x.character_id === id);
-      const own = ranked.filter((x) => x.e.character_id === id).slice(0, RECALL_OWN);
+      const personal = ranked.filter((x) => x.e.character_id === id);
+      const own = personal.slice(0, RECALL_OWN);
+      // A spare shared slot can keep a player's words alongside two memorable hands.
+      if (shared.length < RECALL_SHARED && own.length === RECALL_OWN && !own.some(({ e }) => e.kind === 'notable_quote')) {
+        const quote = personal.find(({ e }) => e.kind === 'notable_quote');
+        if (quote) own.push(quote);
+      }
       const lastSeen = r ? toDate(r.last_seen_at) : null;
       const grudgeStrength = r ? fade(r.grudge_strength, toDate(r.grudge_at), now, GRUDGE_HALF_LIFE_DAYS) : 0;
       result.set(id, {

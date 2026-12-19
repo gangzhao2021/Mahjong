@@ -27,7 +27,10 @@ export interface SummarizeInput {
 
 export async function summarizeGame(store: MemoryStore, llm: LlmProvider, moderator: Moderator, input: SummarizeInput): Promise<boolean> {
   if (!llm.summarizeMemory) return false;
-  const events = (await store.gameEvents(input.playerId, input.gameId)).slice(0, MAX_EVENTS);
+  // Keep directed quotes verbatim and out of the profile shared with other characters.
+  const events = (await store.gameEvents(input.playerId, input.gameId))
+    .filter((e) => e.kind !== 'notable_quote' || e.characterId === null)
+    .slice(0, MAX_EVENTS);
   const stats = await store.stats(input.playerId);
   if (!events.length && !stats) return false;
 
