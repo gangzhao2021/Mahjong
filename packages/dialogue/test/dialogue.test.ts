@@ -156,6 +156,7 @@ describe('triggers', () => {
     const late = { ...view, wallCount: 10, players: view.players.map((p, i) => (i === 2 ? { ...p, melds: [{ type: 'pong' as const, tile: 1 }, { type: 'pong' as const, tile: 2 }], voidSuit: 2 as const } : p)) };
     const discard = (seat: Seat, tile: number): GameEvent[] => [{ type: 'discard', seat, tile }];
     expect(detectTriggers(discard(0, 4), { ...ctx, view: late }).map((x) => x.kind)).toEqual(['dangerousDiscard']);
+    expect(detectTriggers(discard(0, 4), { ...ctx, view: { ...late, phase: 'ended' } })).toEqual([]);
     expect(detectTriggers(discard(0, 20), { ...ctx, view: late })).toEqual([]); // dots: seat 2's void suit
     expect(detectTriggers(discard(1, 4), { ...ctx, view: late })).toEqual([]);
     expect(detectTriggers(discard(0, 4), ctx)).toEqual([]); // early in the hand

@@ -283,6 +283,41 @@ describe('TableTalk', () => {
     }
   });
 
+  it('drops a queued in-play reaction at settlement but keeps the final action', async () => {
+    const { settings, roster } = loadDialogueConfig('global');
+    const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
+    let version = 10;
+    const llm = new FakeLlm((req) => ({
+      text: req.user.includes('自摸') ? '自摸了' : '刚碰了', target: 'table', sticker: 'none',
+    }));
+    const talk = new TableTalk({
+      speakers: [{ seat: 1, character: roster.characters[0], personality: { ...roster.personalities[0], talkFrequency: 1 } }],
+      humanSeat: 0, idleEveryDiscards: 9, llm, moderator: new LocalModerator(),
+      settings: { ...settings, seatCooldownMs: 0, aiReplyChance: 0, stickerFrequency: 0 },
+      rng: () => 0, level: () => 'spicy', nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
+      version: () => version, handIndex: () => 0, emit: () => {},
+    });
+    vi.useFakeTimers();
+    try {
+      talk.onEvents([{ type: 'pong', seat: 1, from: 2, tile: 4 }]);
+      await Promise.all([...talk.pending]);
+      version++;
+      hand.phase = 'ended';
+      talk.onEvents([
+        { type: 'win', payments: [], win: { seat: 1, selfDraw: true, tile: 2, fan: 4, patterns: ['qingYiSe'],
+          score: 16, order: 2, hand: [], melds: [] } },
+        { type: 'handEnd', result: { reason: 'threeWon', wins: [], payments: [], deltas: [0, 0, 0, 0] } },
+      ]);
+      await Promise.all([...talk.pending]);
+      await vi.runAllTimersAsync();
+      expect(llm.requests).toHaveLength(2);
+      expect(talk.chatLog.map((e) => e.text)).toEqual(['自摸了']);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('drops an LLM line that arrives after its moment has passed (PRD §6.4)', async () => {
     let release!: (r: DialogueReply) => void;
     const slow: LlmProvider = { name: 'slow', generate: () => new Promise((r) => (release = r)) };

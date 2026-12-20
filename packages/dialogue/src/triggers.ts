@@ -69,7 +69,7 @@ export function detectTriggers(events: readonly GameEvent[], ctx: TriggerContext
         break;
       }
       case 'discard':
-        if (e.seat === ctx.humanSeat && isDangerousDiscard(ctx.view, e.seat, e.tile)) {
+        if (ctx.view.phase === 'play' && e.seat === ctx.humanSeat && isDangerousDiscard(ctx.view, e.seat, e.tile)) {
           triggers.push({ ...base, kind: 'dangerousDiscard', importance: 'low', subject: e.seat, tile: e.tile });
         }
         break;
