@@ -188,7 +188,7 @@ describe('player chat (PRD §7.1)', () => {
 });
 
 describe('TableTalk', () => {
-  function delayedTable(aiReplyChance = 0, roll = 0.2) {
+  function delayedTable(aiReplyChance = 0, roll = 0.2, llmTimeoutMs = 6000) {
     const { settings, roster } = loadDialogueConfig('global');
     const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
     const releases: ((text: string) => void)[] = [];
@@ -202,7 +202,7 @@ describe('TableTalk', () => {
       speakers: ([1, 2] as Seat[]).map((seat) => ({
         seat, character: roster.characters[seat], personality: { ...roster.personalities[0], talkFrequency: 1 },
       })),
-      humanSeat: 0, idleEveryDiscards: 9, llm, moderator: new LocalModerator(),
+      humanSeat: 0, idleEveryDiscards: 9, llm, llmTimeoutMs, moderator: new LocalModerator(),
       settings: { ...settings, aiReplyChance, stickerFrequency: 0 },
       rng: () => roll, level: () => 'spicy', nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
       version: () => 0, handIndex: () => 0, emit: () => {},
@@ -251,9 +251,50 @@ describe('TableTalk', () => {
     }
   });
 
-  it('expires replies during generation and while waiting for a slot even on a stationary board', async () => {
+  it('prioritizes a direct question over that speaker’s unfinished win reaction', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable(0, 0.01);
+    try {
+      talk.onEvents([{ type: 'win', payments: [], win: { seat: 0, selfDraw: true, tile: 2, fan: 4,
+        patterns: ['qingYiSe'], score: 16, order: 1, hand: [], melds: [] } }]);
+      talk.onPlayerChat('Tea?', 1);
+      releases[0]('Old reaction');
+      releases[1]('Other reaction');
+      releases[2]('Yes please');
+      await vi.runAllTimersAsync();
+      expect(lines().map((e) => e.text)).toEqual(['Other reaction', 'Yes please']);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('falls back once per relevant request even when the provider returns after the deadline', async () => {
     vi.useFakeTimers();
     const { talk, releases, lines } = delayedTable();
+    try {
+      talk.onPlayerChat('Tea?', 1);
+      talk.onPlayerChat('Coffee?', 1);
+      talk.onPlayerChat('Water?', 2);
+      await vi.advanceTimersByTimeAsync(5999);
+      expect(lines()).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(talk.pending.size).toBe(0);
+      expect(lines().map((e) => e.seat)).toEqual([1, 2]);
+      expect(lines()[0].text).not.toBe(lines()[1].text);
+      expect(lines()[1].at - lines()[0].at).toBe(1200);
+      releases.forEach((release) => release('Late answer'));
+      await vi.runAllTimersAsync();
+      expect(lines()).toHaveLength(2);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('expires replies during generation and while waiting for a slot even on a stationary board', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable(0, 0.2, 8000);
     try {
       talk.onPlayerChat('Tea?', 1);
       talk.onPlayerChat('Coffee?', 2);

@@ -50,6 +50,7 @@ export interface RoomTalkOptions {
   settings: DialogueSettings;
   idleEveryDiscards: number;
   llm: LlmProvider;
+  llmTimeoutMs?: number;
   moderator: Moderator;
   /** The player's current banter setting (can change mid-game). */
   banterLevel(): BanterLevel;
@@ -195,6 +196,7 @@ export class Room {
       settings: opts.talk.settings,
       idleEveryDiscards: opts.talk.idleEveryDiscards,
       llm: opts.talk.llm,
+      llmTimeoutMs: opts.talk.llmTimeoutMs,
       moderator: opts.talk.moderator,
       // Conversation draws must not advance the stream used for moves and think times.
       rng: createRng(opts.seed),

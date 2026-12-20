@@ -17,6 +17,7 @@ import {
   textLength,
   type BanterLevel,
   type ChatLine,
+  type DialogueRequest,
   type DialogueSettings,
   type Language,
   type Moderator,
@@ -38,6 +39,7 @@ export interface TalkDeps {
   settings: DialogueSettings;
   idleEveryDiscards: number;
   llm: LlmProvider;
+  llmTimeoutMs?: number;
   moderator: Moderator;
   rng: Rng;
   level(): BanterLevel;
@@ -200,6 +202,7 @@ export class TableTalk {
           personality: speaker.personality,
           level,
           nameOf: this.deps.nameOf,
+          lastAiText: this.log.filter((e) => e.kind === 'ai' && e.text).at(-1)?.text,
           catchphrases: this.deps.language === 'en' ? speaker.character.catchphrasesEn : speaker.character.catchphrases,
           memory: speaker.memory,
           humanSeat: this.deps.humanSeat,
@@ -219,8 +222,7 @@ export class TableTalk {
       return;
     }
     if (plan.mode === 'template') {
-      const text = template();
-      if (text) this.schedule(trigger, plan.seat, text, sticker(), target, 'template');
+      this.schedule(trigger, plan.seat, template, sticker(), target, 'template');
       return;
     }
 
@@ -242,10 +244,9 @@ export class TableTalk {
       language: this.deps.language,
     });
     if (speaker.memory?.events.length) this.deps.onMemoryUsed?.(speaker.memory.events.map((e) => e.id));
-    const job = this.deps.llm
-      .generate(request)
+    const job = this.generate(request)
       .then(async (reply) => {
-        if (!this.stillRelevant(trigger)) return;
+        if (!this.stillRelevant(trigger, plan.seat)) return;
         const line = reply ? normalizeReply(reply, plan.seat) : null;
         // Long verbatim echoes derail follow-ups. Keep short answers such as "yes" valid.
         const echo = line?.text && textLength(line.text) > 6 && this.log.slice(-6).some(
@@ -262,18 +263,37 @@ export class TableTalk {
           return;
         }
         if (reply && line === null) return; // the model chose silence
-        const text = template();
-        if (text) this.schedule(trigger, plan.seat, text, sticker(), target, 'template');
+        this.schedule(trigger, plan.seat, template, sticker(), target, 'template');
       })
       .catch((error) => console.warn('Dialogue line failed:', error))
       .finally(() => this.pending.delete(job));
     this.pending.add(job);
   }
 
+  // A provider may retry or stall beyond its per-attempt timeout. Only the
+  // first result can enter moderation or trigger a template.
+  private async generate(request: DialogueRequest) {
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), this.deps.llmTimeoutMs ?? 6000);
+    });
+    try {
+      return await Promise.race([this.deps.llm.generate(request), deadline]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Drop lines whose moment has passed (PRD §6.4). */
-  private stillRelevant(trigger: Turn): boolean {
+  private stillRelevant(trigger: Turn, speaker?: Seat): boolean {
     if (this.disposed || this.now() - trigger.startedAt >= MAX_LINE_AGE_MS) return false;
     if (trigger.kind === 'aiSpoke' && trigger.chatId !== this.nextId - 1) return false;
+    // A named question takes precedence over this speaker's older game reactions.
+    if (speaker !== undefined && trigger.kind !== 'playerChat' && this.log.some(
+      (e) => e.id > trigger.chatId && e.kind === 'player' && e.target === speaker,
+    )) return false;
     // Let player conversation interrupt background chatter, including queued lines.
     if (['handStart', 'dingque', 'idle', 'pong', 'kong', 'dangerousDiscard'].includes(trigger.kind) &&
         this.log.some((e) => e.id > trigger.chatId && e.kind !== 'ai')) return false;
@@ -292,12 +312,12 @@ export class TableTalk {
   private schedule(
     trigger: Turn,
     seat: Seat,
-    text: string | null,
+    content: string | null | (() => string | null),
     sticker: StickerId | null,
     target: Seat | 'table',
     source: AiLineSource,
   ): void {
-    if (!this.stillRelevant(trigger)) return;
+    if (!this.stillRelevant(trigger, seat)) return;
     const enqueue = (delay: number) => {
       const timer = setTimeout(() => {
         this.timers.delete(timer);
@@ -306,10 +326,13 @@ export class TableTalk {
       this.timers.add(timer);
     };
     const display = () => {
-      if (!this.stillRelevant(trigger)) return;
+      if (!this.stillRelevant(trigger, seat)) return;
       // Timers can wake together after a stall. Only a displayed line takes a slot.
       const now = this.now();
       if (now < this.nextFreeAt) return enqueue(this.nextFreeAt - now);
+      // Concurrent fallbacks should see what was actually said in the preceding slot.
+      const text = typeof content === 'function' ? content() : content;
+      if (typeof content === 'function' && !text) return;
       this.nextFreeAt = now + LINE_GAP_MS;
       noteSpoken(this.state, seat, now);
       this.discardsSinceLine = 0;
@@ -328,7 +351,9 @@ export class TableTalk {
         this.timers.add(replyTimer);
       }
     };
-    enqueue(source === 'llm' ? 0 : 400 + Math.floor(this.deps.rng() * 700));
+    // Time spent waiting for the model already counts as thinking time.
+    const delay = source === 'llm' ? 0 : 400 + Math.floor(this.deps.rng() * 700);
+    enqueue(Math.max(0, delay - (this.now() - trigger.startedAt)));
   }
 
   private record(entry: Omit<ChatEntry, 'id' | 'at'>, aiSource: AiLineSource | null = null): void {
