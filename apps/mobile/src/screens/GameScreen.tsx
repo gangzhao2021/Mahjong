@@ -8,6 +8,7 @@ import { useCueSounds } from '../audio/cues';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTableSounds } from '../audio/sound';
 import { ActionBar, Btn, claimFanSize } from '../components/ActionBar';
+import { DISCARD_WIDTH } from '../components/bubbleLayout';
 import { ChatPanel, SpeechBubbles } from '../components/Chat';
 import { arrangeHand, PlayerHand, type HandTile } from '../components/PlayerHand';
 import { PopIn } from '../components/PopIn';
@@ -378,6 +379,26 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
           <Pond side={0} discards={me.discards} tileWidth={pondTile} perLine={pondRow} lastDiscard={marked(view.seat)} />
         </View>
         {!portrait && opponent(1)}
+        {/* Keep the discard beside the compass, outside the speech lanes. */}
+        {spotlight && middleSize && (
+          <PopIn key={`spot${spotlight.id}`} pointerEvents="none" from={1.15}
+            style={[styles.spotlight, { left: middleSize.width / 2 + (spotlight.side === 1 || spotlight.side === 2 ? 56 : -56 - DISCARD_WIDTH) }]}>
+            <Tile tile={spotlight.tile} width={Math.round(smallTile * 1.5)} highlighted />
+            <Text numberOfLines={2} style={styles.spotlightText}>{T.discardedBy(table.seats[spotlight.seat].name)}</Text>
+          </PopIn>
+        )}
+        {middleSize && (
+          <SpeechBubbles
+            chat={chat}
+            catalog={game.catalog}
+            area={middleSize}
+            onOpen={() => showChat(true)}
+            seats={table.seats}
+            mySeat={table.mySeat}
+            reported={game.reported}
+            onReport={game.reportLine}
+          />
+        )}
       </View>
 
       {/* Bottom: my seat */}
@@ -456,25 +477,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
         </View>
       </View>
 
-      <SpeechBubbles
-        chat={chat}
-        catalog={game.catalog}
-        positionOf={(seat) => (portrait ? BUBBLE_POSITION_PORTRAIT : BUBBLE_POSITION)[sideOf(seat)]}
-        seats={table.seats}
-        mySeat={table.mySeat}
-        reported={game.reported}
-        onReport={game.reportLine}
-      />
-
       {table.seats.some((s) => !s.isHuman) && <AiNotice />}
-
-      {/* The tile just discarded, shown large next to the player who let it go */}
-      {spotlight && (
-        <PopIn key={`spot${spotlight.id}`} pointerEvents="none" from={1.6} style={[styles.spotlight, SPOTLIGHT_POSITION[spotlight.side]]}>
-          <Tile tile={spotlight.tile} width={Math.round(smallTile * 1.5)} highlighted />
-          <Text style={styles.spotlightText}>{T.discardedBy(table.seats[spotlight.seat].name)}</Text>
-        </PopIn>
-      )}
 
       {callouts.map((c) => (
         <PopIn key={c.id} pointerEvents="none" from={0.3} style={[styles.callout, c.win && styles.calloutWin, CALLOUT_POSITION[c.side]]}>
@@ -695,30 +698,6 @@ const MIN_BACK_TILE = 10;
 /** Room kept for my seat card left of the hand. */
 const MY_SEAT_WIDTH = 190;
 
-/** Where each seat's speech bubble appears. */
-const BUBBLE_POSITION = {
-  0: { left: 150, bottom: 120 },
-  1: { right: 190, top: '26%' },
-  2: { top: 56, left: '56%' },
-  3: { left: 190, top: '26%' },
-} as const;
-
-/** Portrait: under each top-row card, staggered so several speakers don't cover each other. */
-const BUBBLE_POSITION_PORTRAIT = {
-  0: { left: 16, bottom: 170 },
-  1: { right: 12, top: 250, maxWidth: 220 },
-  2: { top: 205, left: '22%', maxWidth: 220 },
-  3: { left: 12, top: 160, maxWidth: 220 },
-} as const;
-
-/** Between the discarder's pond and the compass. */
-const SPOTLIGHT_POSITION = {
-  0: { bottom: '20%', alignSelf: 'center' },
-  1: { right: '26%', top: '36%' },
-  2: { top: '10%', alignSelf: 'center' },
-  3: { left: '26%', top: '36%' },
-} as const;
-
 const CALLOUT_POSITION = {
   0: { bottom: '32%', alignSelf: 'center' },
   1: { right: '24%', top: '40%' },
@@ -829,9 +808,11 @@ const styles = StyleSheet.create({
   calloutWinText: { color: '#5d1a00', fontSize: 40 },
   spotlight: {
     position: 'absolute',
+    alignSelf: 'center',
+    width: DISCARD_WIDTH,
     alignItems: 'center',
     gap: 4,
-    padding: 8,
+    padding: 4,
     borderRadius: 14,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },

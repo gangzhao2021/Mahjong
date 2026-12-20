@@ -3,8 +3,9 @@ import type { Seat } from '@mahjong/engine';
 import type { BanterLevel, ChatCatalog, ChatEntry, SeatInfo, StickerId } from '@mahjong/protocol';
 import { useEffect, useRef, useState } from 'react';
 import type { LocalChatEntry } from '../net/useGame';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { getLocale, T } from '../strings';
+import { bubbleLayout } from './bubbleLayout';
 import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { PopIn } from './PopIn';
@@ -34,7 +35,8 @@ function canReport(e: ChatEntry, mySeat: Seat, seats: SeatInfo[]): boolean {
 export function SpeechBubbles({
   chat,
   catalog,
-  positionOf,
+  area,
+  onOpen,
   seats,
   mySeat,
   reported,
@@ -42,7 +44,8 @@ export function SpeechBubbles({
 }: {
   chat: LocalChatEntry[];
   catalog: ChatCatalog | null;
-  positionOf(seat: Seat): ViewStyle;
+  area: { width: number; height: number };
+  onOpen(): void;
   seats: SeatInfo[];
   mySeat: Seat;
   reported: number[];
@@ -51,9 +54,14 @@ export function SpeechBubbles({
   const [now, setNow] = useState(() => Date.now());
   /** The line a long press opened the Report action on (PRD §7.1, Appendix C). */
   const [reporting, setReporting] = useState<number | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const layout = bubbleLayout(area.width, area.height, fontScale);
   const latest = new Map<Seat, LocalChatEntry>();
   for (const e of chat) latest.set(e.seat, e);
-  const visible = [...latest.values()].filter((e) => e.localAt + bubbleMs(e) > now);
+  const visible = layout ? [...latest.values()]
+    .sort((a, b) => b.id - a.id)
+    .slice(0, layout.slots)
+    .filter((e) => e.localAt + bubbleMs(e) > now) : [];
   const nextExpiry = visible.length ? Math.min(...visible.map((e) => e.localAt + bubbleMs(e))) : null;
 
   useEffect(() => {
@@ -62,17 +70,21 @@ export function SpeechBubbles({
     return () => clearTimeout(t);
   }, [nextExpiry]);
 
+  if (!layout) return null;
   return (
     <>
-      {visible.map((e) => (
-        <PopIn key={e.id} from={0.8} style={[styles.bubble, positionOf(e.seat)]}>
+      {visible.map((e, index) => (
+        <PopIn key={e.id} from={0.8} style={[styles.bubble, layout.compact && styles.compactBubble, layout.position(((e.seat - mySeat + 4) % 4) as Seat, index)]}>
           <Pressable
             style={styles.bubbleBody}
-            disabled={!canReport(e, mySeat, seats)}
-            onLongPress={() => setReporting(e.id)}
+            accessibilityRole="button"
+            onPress={onOpen}
+            onLongPress={canReport(e, mySeat, seats) ? () => setReporting(e.id) : undefined}
             accessibilityHint={canReport(e, mySeat, seats) ? T.bubbleReportHint : undefined}
           >
-            {e.text ? <Text style={styles.bubbleText}>{e.text}</Text> : null}
+            <Text style={[styles.bubbleText, layout.compact && styles.compactText]} numberOfLines={layout.lines}>
+              <Text style={styles.bubbleName}>{seats[e.seat]?.name} </Text>{e.text}
+            </Text>
             {e.sticker ? <Text style={styles.bubbleSticker}>{stickerEmoji(catalog, e.sticker)}</Text> : null}
           </Pressable>
           {reported.includes(e.id) ? (
@@ -239,7 +251,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fffdf5',
     borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderWidth: 2,
     borderColor: '#ffca28',
     flexDirection: 'row',
@@ -251,7 +263,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 6,
   },
-  bubbleText: { color: '#3e2723', fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  compactBubble: { paddingHorizontal: 7, paddingVertical: 4 },
+  compactText: { fontSize: 13, lineHeight: 16 },
+  bubbleName: { color: '#86601a', fontSize: 13 },
+  bubbleText: { lineHeight: 18, color: '#3e2723', fontSize: 15, fontWeight: '700', flexShrink: 1 },
   bubbleSticker: { fontSize: 26 },
   panel: {
     position: 'absolute',
