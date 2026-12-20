@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import {
   apply,
   createGame,
+  createRng,
   dealCommitment,
   isGameOver,
   legalActions,
@@ -195,7 +196,8 @@ export class Room {
       idleEveryDiscards: opts.talk.idleEveryDiscards,
       llm: opts.talk.llm,
       moderator: opts.talk.moderator,
-      rng: opts.rng,
+      // Conversation draws must not advance the stream used for moves and think times.
+      rng: createRng(opts.seed),
       level: opts.talk.banterLevel,
       nameOf: (seat) => this.seats[seat].info.name,
       language: opts.talk.language,
