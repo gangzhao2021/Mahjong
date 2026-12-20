@@ -85,7 +85,10 @@ export function planSpeech(trigger: Trigger, speakers: Speaker[], ctx: PlanConte
     return sp ? [{ seat: sp.seat, mode: chooseMode(trigger, sp, ctx, remaining) }] : [];
   }
 
+  // Give a named recipient the floor. Other seats can still react after the answer.
+  const directed = trigger.kind === 'playerChat' && trigger.object !== undefined;
   const candidates = speakers
+    .filter((sp) => !directed || sp.seat === trigger.object)
     .filter((sp) => sp.seat !== trigger.subject || trigger.kind !== 'aiSpoke') // don't answer yourself
     .map((sp) => {
       const role = roleOf(trigger, sp.seat);
