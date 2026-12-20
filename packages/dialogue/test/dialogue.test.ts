@@ -336,6 +336,18 @@ describe('LLM prompt', () => {
 });
 
 describe('templates', () => {
+  it('acknowledges unanswered questions instead of agreeing or using a catchphrase', () => {
+    const fallback = (text: string, language: 'zh' | 'en' = 'zh') => templateLine({
+      trigger: { kind: 'playerChat', subject: 0, object: 1, text, version: 0, handIndex: 0, importance: 'high' },
+      seat: 1, intent: { kind: 'react' }, personality: personality('p'), level: 'mild',
+      nameOf: () => 'P', language, catchphrases: ['Catchphrase'],
+    }, () => 0);
+    expect(fallback('今晚喝茶吗？')).toBe('让我想想啊。');
+    expect(fallback('你觉得呢')).toBe('让我想想啊。');
+    expect(fallback('Tea tonight?', 'en')).toBe('Let me think about that.');
+    expect(fallback('好嘞。')).toBe('Catchphrase');
+  });
+
   it('a personality speaks its own lines, by role and language', () => {
     const own = personality('calm', {
       templates: { 'pong.subject': { mild: ['碰。'] } },
