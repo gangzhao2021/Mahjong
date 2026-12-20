@@ -363,6 +363,19 @@ describe('director', () => {
     })).toEqual([{ seat: 1, mode: 'template' }]);
   });
 
+  it('lets one other seat answer after the table cooldown without bypassing seat cooldowns', () => {
+    const t: Trigger = { kind: 'aiSpoke', importance: 'low', subject: 1, text: 'Nice move!', version: 5, handIndex: 0 };
+    const state = { ...newDirectorState(), lastTableLineAt: 100_000, lastSeatLineAt: { 2: 99_999 } };
+    const ctx = { state, rng: () => 0 };
+    expect(plan(t, ctx)).toEqual([]);
+    const ready = { ...ctx, now: 100_000 + SETTINGS.tableCooldownMs };
+    expect(plan(t, ready).map((p) => p.seat)).toEqual([3]);
+    expect(plan({ ...t, kind: 'idle' }, ctx)).toEqual([]);
+    expect(plan(t, { ...ready, state: { ...state, lastSeatLineAt: {} } })).toHaveLength(1);
+    expect(chooseIntent({ strength: 'weak', shanten: 4, flushSuit: null, holdingVoid: false },
+      speakers[2].personality, SETTINGS, t, ctx.rng)).toEqual({ kind: 'react' });
+  });
+
   it('caps speakers per event and honours the table cooldown', () => {
     const chatty = speakers.map((s) => ({ ...s, personality: personality('p', { talkFrequency: 1 }) }));
     const t: Trigger = { kind: 'bigWin', importance: 'low', subject: 1, fan: 3, version: 0, handIndex: 0 };

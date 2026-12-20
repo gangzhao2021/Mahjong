@@ -288,7 +288,14 @@ export class TableTalk {
       this.record({ seat, kind: 'ai', text, sticker, target }, source);
       // AI-to-AI chatter: occasionally another character answers (one level deep).
       if (text && trigger.kind !== 'aiSpoke' && this.deps.rng() < this.deps.settings.aiReplyChance) {
-        this.handle({ ...this.trigger('aiSpoke', 'low'), subject: seat, object: target === 'table' ? undefined : target, text });
+        // Planning immediately would always fail the cooldown set by noteSpoken above.
+        const followUp: Trigger = { ...this.trigger('aiSpoke', 'low'), subject: seat, object: target === 'table' ? undefined : target, text };
+        const nextId = this.nextId;
+        const replyTimer = setTimeout(() => {
+          this.timers.delete(replyTimer);
+          if (this.nextId === nextId && this.stillRelevant(followUp)) this.handle(followUp);
+        }, this.deps.settings.tableCooldownMs);
+        this.timers.add(replyTimer);
       }
     }, at - now);
     this.timers.add(timer);
