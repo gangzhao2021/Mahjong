@@ -40,6 +40,10 @@ export const EN_TEMPLATES: Record<string, TemplateSet> = {
     mild: ['Nice weather today.', "Just play, don't overthink it.", 'This is getting tricky.'],
     spicy: ['You lot are so slow.', 'Someone is sitting on a big hand. I can smell it.'],
   },
+  'playerChat.question': {
+    mild: ['Let me think about that.', 'You got me there.', 'Give me a second to think.'],
+    spicy: ['Ha, almost got me talking!', 'Can I pass on that one?'],
+  },
   'playerChat.other': { mild: ['Haha, focus on the game.', 'Fair point.', 'Mm-hm.'], spicy: ['Less talking, more discarding.'] },
   'playerQuickPhrase.other': { mild: ['Okay, okay.', 'Got it.'], spicy: ["Stop rushing me."] },
   'playerSticker.other': { mild: ['Haha.'] },

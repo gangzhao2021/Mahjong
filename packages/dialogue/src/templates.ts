@@ -50,6 +50,10 @@ export const DEFAULT_TEMPLATES: Partial<Record<TemplateKey, TemplateSet>> = {
     mild: ['今天天气不错。', '打牌打牌，别想太多。', '这牌越来越难打了。'],
     spicy: ['你们打得也太慢了吧。', '谁在憋大牌？我闻到了。'],
   },
+  'playerChat.question': {
+    mild: ['让我想想啊。', '这还真把我问住了。', '容我琢磨一下。'],
+    spicy: ['哈哈，差点就被你套出话了。', '这题我先跳过，行吧？'],
+  },
   'playerChat.other': { mild: ['哈哈，好好打牌。', '有道理。', '嗯嗯。'], spicy: ['少说话，多出牌。'] },
   'playerQuickPhrase.other': { mild: ['好嘞。', '知道啦。'], spicy: ['催什么催。'] },
   'playerSticker.other': { mild: ['哈哈。'] },
@@ -134,8 +138,12 @@ export function templateLine(ctx: TemplateContext, rng: Rng): string | null {
   const own = (language === 'en' ? personality.templatesEn : personality.templates) ?? {};
   const lib: Partial<Record<string, TemplateSet>> = language === 'en' ? EN_TEMPLATES : DEFAULT_TEMPLATES;
 
+  // Without a generated answer, acknowledge the question instead of agreeing
+  // with it or substituting an unrelated catchphrase.
+  const question = trigger.kind === 'playerChat' && /[?？]|[吗么呢][。！!…]*$/u.test(trigger.text?.trim() ?? '');
   // The primary winner's fan and pattern need not match the other winners.
   let pool = trigger.coWinners?.includes(seat) ? linesFor(lib['win.coWinner'], level) : [];
+  if (question) pool = linesFor(own['playerChat.question'] ?? lib['playerChat.question'], level);
   const remembered = memoryKey(ctx);
   if (remembered) pool = linesFor(lib[remembered], level);
   if (!pool.length && key) pool = linesFor(lib[key], level);
@@ -143,7 +151,7 @@ export function templateLine(ctx: TemplateContext, rng: Rng): string | null {
   if (!pool.length) pool = linesFor(lib[`${trigger.kind}.${role}`], level);
   if (!pool.length && role !== 'other') pool = linesFor(lib[`${trigger.kind}.other`], level);
   // Keep memory callbacks and scoring reactions grounded in their event.
-  if (!remembered && !trigger.paidBy && trigger.kind !== 'handEnd' && ctx.catchphrases?.length && rng() < 0.15) pool = ctx.catchphrases;
+  if (!question && !remembered && !trigger.paidBy && trigger.kind !== 'handEnd' && ctx.catchphrases?.length && rng() < 0.15) pool = ctx.catchphrases;
   if (!pool.length) return null;
 
   const line = pool[Math.floor(rng() * pool.length)];
