@@ -41,22 +41,30 @@ export function detectTriggers(events: readonly GameEvent[], ctx: TriggerContext
           tile: e.kongType === 'concealedKong' ? undefined : e.tile ?? undefined,
         });
         break;
-      case 'kongRobbed':
-        triggers.push({ ...base, kind: 'robbedKong', importance: 'high', object: e.seat, tile: e.tile });
-        break;
       case 'win': {
         const w = e.win;
+        // The engine emits one win per claimant, preceded by kongRobbed for a robbed kong.
+        // Plan one exchange for the whole action, with the fan belonging to the first winner.
+        const shared = w.from === undefined ? undefined : triggers.find((t) =>
+          t.paidBy && t.object === w.from && t.tile === w.tile);
+        if (shared) {
+          (shared.coWinners ??= []).push(w.seat);
+          shared.importance = 'high';
+          break;
+        }
+        const robbed = w.patterns.includes('qiangGang');
         const big = w.fan >= BIG_WIN_FAN;
-        const kind = big ? 'bigWin' : w.from === undefined ? 'win' : 'dealtIn';
+        const kind = robbed ? 'robbedKong' : big ? 'bigWin' : w.from === undefined ? 'win' : 'dealtIn';
         triggers.push({
           ...base,
           kind,
-          importance: big || involvesHuman(w.seat, w.from) ? 'high' : 'low',
+          importance: robbed || big || involvesHuman(w.seat, w.from) ? 'high' : 'low',
           subject: w.seat,
           object: w.from,
           tile: w.tile,
           fan: w.fan,
           patterns: w.patterns,
+          paidBy: w.from === undefined ? w.paidBy : [w.from],
         });
         break;
       }

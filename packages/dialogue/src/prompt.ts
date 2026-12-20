@@ -88,7 +88,7 @@ const TRIGGER_TEXT: Record<Trigger['kind'], string> = {
   win: '{subject} 自摸胡牌了（{fan} 番）。',
   dealtIn: '{object} 打出 {tile}，点炮给 {subject}（{fan} 番）。',
   bigWin: '{subject} 胡了一手大牌：{fan} 番。{objectPart}',
-  robbedKong: '{object} 补杠 {tile} 时被人抢杠胡了。',
+  robbedKong: '{object} 补杠 {tile} 时被{subject}抢杠胡了。',
   dangerousDiscard: '真人玩家 {subject} 在牌局后段打出了一张危险牌 {tile}。',
   reunion: '新的一场开始了，你又和真人玩家 {object} 坐在了一桌。可以就你们的过往打个招呼。',
   huaZhu: '流局查花猪，{subject} 是花猪（手里还留着定缺的牌）。',
@@ -142,7 +142,7 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
       p.seat === me ? '你自己' : humans.includes(p.seat) ? '真人玩家' : 'AI 牌友',
       (view.phase === 'play' || view.phase === 'ended') && p.voidSuit !== null ? `缺${suitName(p.voidSuit)}` : '',
       p.melds.length ? `明牌：${p.melds.map((m) => (m.type !== 'concealedKong' && m.tile >= 0 ? `${m.type === 'pong' ? '碰' : '杠'}${publicTileName(m.tile)}` : '暗杠')).join('、')}` : '',
-      p.won ? `已胡牌（${p.won.fan} 番）` : '',
+      p.won ? `已胡牌（最近一次 ${p.won.fan} 番，${xueliu ? '锁手继续' : '已退出本局'}）` : '',
       `本局积分 ${view.scores[p.seat] >= 0 ? '+' : ''}${view.scores[p.seat]}`,
     ].filter(Boolean);
     return `- 座位${p.seat} ${nameOf(p.seat)}：${tags.join('，')}`;
@@ -166,6 +166,16 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
     ...seats,
     `【刚发生的事】${fill(TRIGGER_TEXT[trigger.kind])}`,
   ];
+  for (const seat of trigger.coWinners ?? []) parts.push(`${nameOf(seat)}也胡了同一张牌。`);
+  if (trigger.paidBy) {
+    const won = trigger.subject === me || trigger.coWinners?.includes(me);
+    const role = won ? '你是赢家' : trigger.paidBy.includes(me) ? '你是付分方' : '你是旁观者';
+    parts.push(`【这次胡牌】${role}。按自己的性格回应这次得失，别把本局累计积分当成这次输赢。`);
+  }
+  if (view.phase === 'ended') {
+    const net = view.scores[me];
+    parts.push(`本局已经结束，你${net === 0 ? '不输不赢' : net > 0 ? '净赢' : '净输'}。别再催本局出牌。`);
+  }
   const remembered = input.memory ? describeMemory(input.memory, nameOf(input.humanSeat)) : [];
   if (remembered.length) {
     parts.push('<memory>');

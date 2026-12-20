@@ -125,6 +125,9 @@ export interface Trigger {
   tile?: Tile;
   fan?: number;
   patterns?: Pattern[];
+  /** Other winners on this discard and the seats charged for this win. */
+  coWinners?: Seat[];
+  paidBy?: Seat[];
   /** Untrusted player text, or the quick phrase / AI line being answered. */
   text?: string;
   /** Engine action count when the trigger happened (relevance window). */
