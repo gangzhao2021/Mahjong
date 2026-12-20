@@ -441,6 +441,7 @@ export class Lobby {
         settings: this.deps.dialogue.settings,
         idleEveryDiscards: this.deps.dialogue.idleEveryDiscards,
         llm: this.deps.llm,
+        llmTimeoutMs: this.deps.dialogue.llm.timeoutMs,
         moderator: this.deps.moderator,
         banterLevel: () => this.banterOf(player),
         language,

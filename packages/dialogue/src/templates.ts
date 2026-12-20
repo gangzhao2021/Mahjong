@@ -112,6 +112,7 @@ export interface TemplateContext {
   level: BanterLevel;
   nameOf(seat: Seat): string;
   catchphrases?: string[];
+  lastAiText?: string | null;
   /** What this character remembers about the human (Phase 4). */
   memory?: CharacterMemory | null;
   humanSeat?: Seat;
@@ -143,7 +144,11 @@ export function templateLine(ctx: TemplateContext, rng: Rng): string | null {
   const question = trigger.kind === 'playerChat' && /[?？]|[吗么呢][。！!…]*$/u.test(trigger.text?.trim() ?? '');
   // The primary winner's fan and pattern need not match the other winners.
   let pool = trigger.coWinners?.includes(seat) ? linesFor(lib['win.coWinner'], level) : [];
-  if (question) pool = linesFor(own['playerChat.question'] ?? lib['playerChat.question'], level);
+  if (question) {
+    pool = linesFor(own['playerChat.question'] ?? lib['playerChat.question'], level);
+    const alternatives = pool.filter((line) => line !== ctx.lastAiText);
+    if (alternatives.length) pool = alternatives;
+  }
   const remembered = memoryKey(ctx);
   if (remembered) pool = linesFor(lib[remembered], level);
   if (!pool.length && key) pool = linesFor(lib[key], level);
