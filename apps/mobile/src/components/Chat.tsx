@@ -13,7 +13,7 @@ import { useKeyboardHeight } from './useKeyboardHeight';
 
 const PANEL_WIDTH = 340;
 const PANEL_PADDING = 10;
-/** Below this much height above the keyboard, the chat panel only shows its log and input. */
+/** Below this height, move recipients into the header and hide optional controls. */
 const CRAMPED_HEIGHT = 320;
 
 /** How long a speech bubble stays up: long enough to read the whole line. */
@@ -124,7 +124,6 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
   const edges = useOverlayEdges(PANEL_PADDING);
   const keyboard = useKeyboardHeight();
   const window = useWindowDimensions();
-  // Typing on a landscape phone leaves little height: keep the log and the input.
   const cramped = keyboard > 0 && window.height - keyboard < CRAMPED_HEIGHT;
   const list = useRef<FlatList<ChatEntry>>(null);
   const nameOf = (seat: Seat) => seats[seat]?.name ?? '';
@@ -136,12 +135,37 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
     setText('');
   };
 
+  const targets: (Seat | 'table')[] = ['table', ...seats.filter((s) => !s.isHuman).map((s) => s.seat)];
+  // Keep the selected recipient in view when the narrower header replaces the strip.
+  const recipients = (
+    <ScrollView
+      key={cramped ? String(target) : 'recipients'}
+      horizontal
+      keyboardShouldPersistTaps="handled"
+      showsHorizontalScrollIndicator={false}
+      style={styles.strip}
+      contentContainerStyle={styles.chips}
+    >
+      {(cramped ? [target, ...targets.filter((t) => t !== target)] : targets).map((t) => (
+        <Pressable
+          key={String(t)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: target === t }}
+          onPress={() => setTarget(t)}
+          style={[styles.chip, target === t && styles.chipOn]}
+        >
+          <Text style={styles.chipText}>{t === 'table' ? T.toTable : `@${nameOf(t)}`}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+
   // The panel runs to the top, right and bottom of the screen; the left edge stays where it is.
   const panelEdges = { ...edges, left: undefined, paddingLeft: PANEL_PADDING, width: PANEL_WIDTH + Number(edges.paddingRight) - PANEL_PADDING };
   return (
     <View style={[styles.panel, panelEdges]}>
       <View style={styles.panelHeader}>
-        <Text style={styles.panelTitle}>{T.chat}</Text>
+        {cramped ? recipients : <Text style={styles.panelTitle}>{T.chat}</Text>}
         <Btn label={T.close} onPress={onClose} />
       </View>
       {!cramped && (
@@ -156,6 +180,8 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
       )}
       <FlatList
         ref={list}
+        keyboardShouldPersistTaps="handled"
+        onLayout={() => list.current?.scrollToEnd({ animated: false })}
         style={[styles.log, cramped && styles.logCramped]}
         data={chat}
         keyExtractor={(e) => String(e.id)}
@@ -188,27 +214,21 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
       />
       {!cramped && (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
             {catalog?.stickers.map((s) => (
               <Pressable key={s.id} onPress={() => onSticker(s.id)} accessibilityLabel={s.label} style={styles.sticker}>
                 <Text style={styles.stickerText}>{s.emoji}</Text>
               </Pressable>
             ))}
           </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
             {catalog?.quickPhrases.map((q) => (
               <Pressable key={q.id} onPress={() => onQuickPhrase(q.id)} style={styles.chip}>
                 <Text style={styles.chipText}>{q.text}</Text>
               </Pressable>
             ))}
           </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
-            {(['table', ...seats.filter((s) => !s.isHuman).map((s) => s.seat)] as (Seat | 'table')[]).map((t) => (
-              <Pressable key={String(t)} onPress={() => setTarget(t)} style={[styles.chip, target === t && styles.chipOn]}>
-                <Text style={styles.chipText}>{t === 'table' ? T.toTable : `@${nameOf(t)}`}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          {recipients}
         </>
       )}
       <View style={styles.inputRow}>
