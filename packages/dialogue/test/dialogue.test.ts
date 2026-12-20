@@ -292,6 +292,23 @@ describe('LLM prompt', () => {
     expect(buildDialogueRequest({ ...base, trigger }).user).toContain('你是旁观者');
   });
 
+  it('anchors follow-ups to public win sources in this hand without exposing tiles', () => {
+    const view = viewFor(hand, 1);
+    const win = { seat: 2 as const, tile: 4, selfDraw: false, fan: 0, patterns: [], score: 1, order: 0, hand: [8], melds: [] };
+    view.players[2].won = { ...win, from: 3 };
+    view.players[0].won = { ...win, seat: 0, from: 2, patterns: ['qiangGang'] };
+    view.players[3].won = { ...win, seat: 3, selfDraw: true };
+    const req = buildDialogueRequest({
+      ...base, view, handIndex: 1, intent: { kind: 'react' },
+      recentChat: [{ seat: 1, name: '老王', handIndex: 0, text: '上次是我点的炮', fromPlayer: false }],
+      trigger: { kind: 'handEnd', importance: 'low', version: 90, handIndex: 1 },
+    });
+    expect(req.user).toMatch(/座位2 小美.*阿强点炮/);
+    expect(req.user).toMatch(/座位0 玩家.*抢小美的杠/);
+    expect(req.user).toMatch(/座位3 阿强.*自摸/);
+    expect(req.user).not.toMatch(/[59]万/);
+  });
+
   it('keeps the system prompt identical across requests (cacheable)', () => {
     const a = buildDialogueRequest({ ...base, trigger: { kind: 'idle', importance: 'low', version: 0, handIndex: 0 } });
     const b = buildDialogueRequest({ ...base, level: 'mild', trigger: { kind: 'bigWin', importance: 'high', subject: 2, fan: 4, version: 9, handIndex: 2 } });
