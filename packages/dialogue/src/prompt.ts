@@ -138,11 +138,17 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
   const opening = suits.length < 3 ? '不换三张、不定缺' : huanSanZhang.enabled ? '换三张并定缺' : '不换三张、要定缺';
   const seats = activeSeats.map((seat) => {
     const p = view.players[seat];
+    const win = p.won;
+    let source = '自摸';
+    if (win?.from !== undefined) {
+      const from = nameOf(win.from);
+      source = win.patterns.includes('qiangGang') ? `抢${from}的杠` : `${from}点炮`;
+    }
     const tags = [
       p.seat === me ? '你自己' : humans.includes(p.seat) ? '真人玩家' : 'AI 牌友',
       (view.phase === 'play' || view.phase === 'ended') && p.voidSuit !== null ? `缺${suitName(p.voidSuit)}` : '',
       p.melds.length ? `明牌：${p.melds.map((m) => (m.type !== 'concealedKong' && m.tile >= 0 ? `${m.type === 'pong' ? '碰' : '杠'}${publicTileName(m.tile)}` : '暗杠')).join('、')}` : '',
-      p.won ? `已胡牌（最近一次 ${p.won.fan} 番，${xueliu ? '锁手继续' : '已退出本局'}）` : '',
+      win ? `已胡牌（本局最近一次：${source}，${win.fan} 番，${xueliu ? '锁手继续' : '已退出本局'}）` : '',
       `本局积分 ${view.scores[p.seat] >= 0 ? '+' : ''}${view.scores[p.seat]}`,
     ].filter(Boolean);
     return `- 座位${p.seat} ${nameOf(p.seat)}：${tags.join('，')}`;
@@ -190,6 +196,9 @@ export function buildDialogueRequest(input: PromptInput): DialogueRequest {
       parts.push(`[${hand}] 座位${line.seat} ${sanitize(line.name)}${line.fromPlayer ? '（真人玩家）' : ''} → ${listener}：${sanitize(line.text)}`);
     }
     parts.push('</chat_log>');
+    if (input.recentChat.some((line) => line.handIndex !== input.handIndex)) {
+      parts.push('聊天可能跨局。说本局输赢以座位信息为准，提起旧事要说清是哪一局，不要把上局的点炮算到本局。');
+    }
   }
   parts.push(`【你这句话的意图】${describeIntent(input.intent, suitName)}`);
   parts.push(
