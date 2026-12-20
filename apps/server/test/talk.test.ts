@@ -188,6 +188,108 @@ describe('player chat (PRD §7.1)', () => {
 });
 
 describe('TableTalk', () => {
+  function delayedTable(aiReplyChance = 0, roll = 0.2) {
+    const { settings, roster } = loadDialogueConfig('global');
+    const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
+    const releases: ((text: string) => void)[] = [];
+    const llm: LlmProvider = {
+      name: 'delayed',
+      generate: () => new Promise((resolve) => {
+        releases.push((text) => resolve({ text, target: 'table', sticker: 'none' }));
+      }),
+    };
+    const talk = new TableTalk({
+      speakers: ([1, 2] as Seat[]).map((seat) => ({
+        seat, character: roster.characters[seat], personality: { ...roster.personalities[0], talkFrequency: 1 },
+      })),
+      humanSeat: 0, idleEveryDiscards: 9, llm, moderator: new LocalModerator(),
+      settings: { ...settings, aiReplyChance, stickerFrequency: 0 },
+      rng: () => roll, level: () => 'spicy', nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
+      version: () => 0, handIndex: () => 0, emit: () => {},
+    });
+    return { talk, releases, lines: () => talk.chatLog.filter((e) => e.kind === 'ai') };
+  }
+
+  it('drops superseded requests and queued answers without delaying another player', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable();
+    try {
+      talk.onPlayerChat('How is your luck?', 1);
+      talk.onPlayerChat('Tea?', 1, 3);
+      releases[1]('Yes please');
+      await vi.advanceTimersByTimeAsync(1);
+      talk.onPlayerChat('Hungry?', 1);
+      releases[0]('Lucky');
+      releases[2]('Starving');
+      await vi.advanceTimersByTimeAsync(1);
+      talk.onPlayerChat('What about noodles?', 1);
+      releases[3]('Love noodles');
+      await vi.runAllTimersAsync();
+      expect(lines().map((e) => e.text)).toEqual(['Yes please', 'Love noodles']);
+      expect(lines()[1].at - lines()[0].at).toBe(1200);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a player interrupt pending background reactions', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable(0, 0.01);
+    try {
+      talk.onEvents([{ type: 'dingqueRevealed', voids: [0, 1, 2, 0] }]);
+      expect(releases).toHaveLength(2);
+      talk.onPlayerChat('Tea?', 1);
+      releases[2]('Yes please');
+      releases[0]('Voids are in');
+      releases[1]('Time to play');
+      await vi.runAllTimersAsync();
+      expect(lines().map((e) => e.text)).toEqual(['Yes please']);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('expires replies during generation and while waiting for a slot even on a stationary board', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable();
+    try {
+      talk.onPlayerChat('Tea?', 1);
+      talk.onPlayerChat('Coffee?', 2);
+      talk.onPlayerChat('Water?', 1, 3);
+      await vi.advanceTimersByTimeAsync(7500);
+      releases[0]('Tea please');
+      releases[1]('Coffee please');
+      await vi.advanceTimersByTimeAsync(600);
+      releases[2]('Water please');
+      await vi.runAllTimersAsync();
+      expect(lines().map((e) => e.text)).toEqual(['Tea please']);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels an AI follow-up interrupted after generation has started', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable(1);
+    try {
+      talk.onPlayerChat('Tea?', 1);
+      releases[0]('Yes please');
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(releases).toHaveLength(2);
+      talk.onPlayerChat('New topic', 2, 3);
+      releases[1]('Tea for me too');
+      releases[2]('Go ahead');
+      await vi.runAllTimersAsync();
+      expect(lines().map((e) => e.text)).toEqual(['Yes please', 'Go ahead']);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it.each([false, true])('waits for table cooldown before a single reply, interrupted=%s', async (interrupted) => {
     const { settings, roster } = loadDialogueConfig('global');
     const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });

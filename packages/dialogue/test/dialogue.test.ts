@@ -387,6 +387,13 @@ describe('director', () => {
     expect(plan(t)).toEqual([{ seat: 2, mode: 'llm' }]);
   });
 
+  it('reserves directed chat for its recipient while allowing multiple replies to the table', () => {
+    const t: Trigger = { kind: 'playerChat', importance: 'high', subject: 0, version: 0, handIndex: 0 };
+    const ctx = { rng: () => 0 };
+    expect(plan(t, ctx)).toHaveLength(2);
+    expect(plan({ ...t, object: 2 }, ctx).map((p) => p.seat)).toEqual([2]);
+  });
+
   it('quiet banter never uses the LLM', () => {
     const t: Trigger = { kind: 'playerChat', importance: 'high', subject: 0, object: 2, text: 'hi', version: 0, handIndex: 0 };
     expect(plan(t, { level: 'quiet' })).toEqual([{ seat: 2, mode: 'template' }]);

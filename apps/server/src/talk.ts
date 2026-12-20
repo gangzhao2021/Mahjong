@@ -65,6 +65,9 @@ const CHAT_LOG_SIZE = 30;
 const weight = (s: Speaker) => (s.memory ? reunionWeight(s.memory) : 0);
 /** Minimum spacing between two displayed AI lines. */
 const LINE_GAP_MS = 1200;
+// Allow the default six-second model timeout plus a short wait for the floor.
+const MAX_LINE_AGE_MS = 8000;
+type Turn = Trigger & { startedAt: number; chatId: number };
 
 export class TableTalk {
   private state = newDirectorState();
@@ -102,7 +105,6 @@ export class TableTalk {
     // A queued reaction to the previous settlement should not start a new conversation.
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
-    this.nextFreeAt = 0;
     this.settledVersion = null;
     this.state.llmRequestsThisHand = 0;
     this.discardsSinceLine = 0;
@@ -164,8 +166,11 @@ export class TableTalk {
     return { kind, importance, version: this.deps.version(), handIndex: this.deps.handIndex() };
   }
 
-  private handle(trigger: Trigger): void {
+  private handle(trigger: Trigger | Turn): void {
     if (this.disposed) return;
+    const turn: Turn = 'startedAt' in trigger
+      ? trigger
+      : { ...trigger, startedAt: this.now(), chatId: this.nextId - 1 };
     const plans = planSpeech(trigger, this.deps.speakers, {
       now: this.now(),
       level: this.deps.level(),
@@ -174,10 +179,10 @@ export class TableTalk {
       llmAvailable: this.deps.llm.name !== 'none',
       rng: this.deps.rng,
     });
-    for (const plan of plans) this.speak(plan, trigger);
+    for (const plan of plans) this.speak(plan, turn);
   }
 
-  private speak(plan: SpeechPlan, trigger: Trigger): void {
+  private speak(plan: SpeechPlan, trigger: Turn): void {
     const speaker = this.deps.speakers.find((s) => s.seat === plan.seat)!;
     const view = this.deps.viewFor(plan.seat);
     const intent = chooseIntent(assessHand(view), speaker.personality, this.deps.settings, trigger, this.deps.rng);
@@ -240,7 +245,7 @@ export class TableTalk {
     const job = this.deps.llm
       .generate(request)
       .then(async (reply) => {
-        if (this.disposed || !this.stillRelevant(trigger)) return;
+        if (!this.stillRelevant(trigger)) return;
         const line = reply ? normalizeReply(reply, plan.seat) : null;
         // Long verbatim echoes derail follow-ups. Keep short answers such as "yes" valid.
         const echo = line?.text && textLength(line.text) > 6 && this.log.slice(-6).some(
@@ -266,7 +271,18 @@ export class TableTalk {
   }
 
   /** Drop lines whose moment has passed (PRD §6.4). */
-  private stillRelevant(trigger: Trigger): boolean {
+  private stillRelevant(trigger: Turn): boolean {
+    if (this.disposed || this.now() - trigger.startedAt >= MAX_LINE_AGE_MS) return false;
+    if (trigger.kind === 'aiSpoke' && trigger.chatId !== this.nextId - 1) return false;
+    // Let player conversation interrupt background chatter, including queued lines.
+    if (['handStart', 'dingque', 'idle', 'pong', 'kong', 'dangerousDiscard'].includes(trigger.kind) &&
+        this.log.some((e) => e.id > trigger.chatId && e.kind !== 'ai')) return false;
+    if (trigger.kind === 'playerChat') {
+      // A newer question supersedes this one only in the same conversation.
+      if (this.log.some((e) =>
+        e.id > trigger.chatId && e.kind === 'player' && e.seat === trigger.subject && e.target === (trigger.object ?? 'table'),
+      )) return false;
+    }
     if (trigger.handIndex !== this.deps.handIndex()) return false;
     // The last action can both award a win and settle the hand. Keep both reactions.
     if (this.settledVersion !== null && trigger.version < this.settledVersion) return false;
@@ -274,7 +290,7 @@ export class TableTalk {
   }
 
   private schedule(
-    trigger: Trigger,
+    trigger: Turn,
     seat: Seat,
     text: string | null,
     sticker: StickerId | null,
@@ -282,29 +298,37 @@ export class TableTalk {
     source: AiLineSource,
   ): void {
     if (!this.stillRelevant(trigger)) return;
-    const now = this.now();
-    const natural = source === 'llm' ? 0 : 400 + Math.floor(this.deps.rng() * 700);
-    const at = Math.max(now + natural, this.nextFreeAt);
-    this.nextFreeAt = at + LINE_GAP_MS;
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      if (this.disposed || !this.stillRelevant(trigger)) return;
-      noteSpoken(this.state, seat, this.now());
+    const enqueue = (delay: number) => {
+      const timer = setTimeout(() => {
+        this.timers.delete(timer);
+        display();
+      }, delay);
+      this.timers.add(timer);
+    };
+    const display = () => {
+      if (!this.stillRelevant(trigger)) return;
+      // Timers can wake together after a stall. Only a displayed line takes a slot.
+      const now = this.now();
+      if (now < this.nextFreeAt) return enqueue(this.nextFreeAt - now);
+      this.nextFreeAt = now + LINE_GAP_MS;
+      noteSpoken(this.state, seat, now);
       this.discardsSinceLine = 0;
       this.record({ seat, kind: 'ai', text, sticker, target }, source);
       // AI-to-AI chatter: occasionally another character answers (one level deep).
       if (text && trigger.kind !== 'aiSpoke' && this.deps.rng() < this.deps.settings.aiReplyChance) {
         // Planning immediately would always fail the cooldown set by noteSpoken above.
-        const followUp: Trigger = { ...this.trigger('aiSpoke', 'low'), subject: seat, object: target === 'table' ? undefined : target, text };
-        const nextId = this.nextId;
+        const followUp: Turn = {
+          ...this.trigger('aiSpoke', 'low'), subject: seat, object: target === 'table' ? undefined : target,
+          text, startedAt: now, chatId: this.nextId - 1,
+        };
         const replyTimer = setTimeout(() => {
           this.timers.delete(replyTimer);
-          if (this.nextId === nextId && this.stillRelevant(followUp)) this.handle(followUp);
+          if (this.stillRelevant(followUp)) this.handle(followUp);
         }, this.deps.settings.tableCooldownMs);
         this.timers.add(replyTimer);
       }
-    }, at - now);
-    this.timers.add(timer);
+    };
+    enqueue(source === 'llm' ? 0 : 400 + Math.floor(this.deps.rng() * 700));
   }
 
   private record(entry: Omit<ChatEntry, 'id' | 'at'>, aiSource: AiLineSource | null = null): void {
