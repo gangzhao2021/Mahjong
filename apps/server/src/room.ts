@@ -293,7 +293,7 @@ export class Room {
     return this.humans.some((h) => h.ctrl.connected);
   }
 
-  /** Continues a restored game once the player reconnects, or after `graceMs` without them. */
+  /** Continues a paused game once the player reconnects, or after `graceMs` without them. */
   resume(graceMs: number): void {
     this.paused = true;
     this.graceTimer = setTimeout(() => this.unpause(), graceMs);
@@ -361,7 +361,16 @@ export class Room {
       if (!h.ctrl.holds(socket)) continue;
       h.ctrl.detach(socket);
       // PRD §14.1: a disconnected player's seat is auto-played until they return.
-      if (!this.closed && !this.paused) this.setAutoPlay(true, h.seat);
+      if (this.closed || this.paused) continue;
+      // Without a viewer, unattended play can finish a hand before the client's
+      // first retry (1 s). Give a lost solo connection a brief chance to return.
+      // Explicit leave, skip-to-results and tables with friends keep their pace.
+      if (!this.multiplayer && !this.gameOver && !this.fastForward) {
+        this.clearTimers();
+        for (const seat of this.seats) if (seat instanceof AiSeat) seat.reset();
+        this.resume(3000);
+      }
+      this.setAutoPlay(true, h.seat);
     }
   }
 

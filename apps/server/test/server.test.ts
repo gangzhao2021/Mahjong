@@ -170,6 +170,25 @@ describe('game server', () => {
     await b.next((m): m is TableMsg => isTable(m) && !m.table.autoPlay);
   });
 
+  it('preserves a solo hand and chat through the first mobile reconnect delay', async () => {
+    const server = await startServer({ ...FAST, timers: { ...FAST.timers, swapMs: 60_000 } });
+    const a = await Client.connect(server);
+    await a.hello('device-blip');
+    a.send({ type: 'startGame', options: { private: { baseScore: 0, handsPerGame: 1 } } });
+    const { table } = await a.next(isTable);
+    a.send({ type: 'chat', text: 'Tea?', target: 1 });
+    await a.next((m): m is Extract<ServerMessage, { type: 'chat' }> => m.type === 'chat' && m.entry.kind === 'player');
+    a.close();
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+
+    const b = await Client.connect(server);
+    expect((await b.hello('device-blip')).inGame).toBe(true);
+    const resumed = await b.next(isTable);
+    expect(resumed.table).toMatchObject({ gameId: table.gameId, handIndex: 0, autoPlay: true, gameOver: false });
+    expect(resumed.table.chat.filter((e) => e.text === 'Tea?')).toHaveLength(1);
+    await b.next(gameOver);
+  });
+
   it('finishes an abandoned game without anyone connected', async () => {
     const server = await startServer();
     const client = await Client.connect(server);
