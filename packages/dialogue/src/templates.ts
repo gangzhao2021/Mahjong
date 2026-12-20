@@ -27,14 +27,16 @@ export const DEFAULT_TEMPLATES: Partial<Record<TemplateKey, TemplateSet>> = {
   'kong.subject': { mild: ['杠！刮风下雨，交钱交钱。', '杠一个，舒服。'], spicy: ['杠！掏钱吧各位。'] },
   'kong.object': { mild: ['又杠我的……', '唉，点了个杠。'] },
   'kong.other': { mild: ['又杠了？手气真好。'], spicy: ['杠这么多，小心杠上炮哦。'] },
-  'win.subject': { mild: ['自摸！不好意思啦。', '胡了，承让承让。'], spicy: ['自摸！你们慢慢打。', '一家胡了，你们继续血战吧。'] },
-  'win.other': { mild: ['自摸了？厉害。', '唉，又要给钱。'], spicy: ['运气好而已。'] },
+  'win.coWinner': { mild: ['我也胡了，就这张！'] },
+  'win.subject': { mild: ['自摸！不好意思啦。', '胡了，承让承让。'], spicy: ['自摸！这手气，服不服？', '自己摸的就是香。'] },
+  'win.other': { mild: ['自摸了？厉害。', '这手气可以啊。'], spicy: ['运气好而已。'] },
   'dealtIn.subject': { mild: ['胡了！谢谢{object}。', '就等这张！'], spicy: ['谢谢{object}的大礼！', '{object}，你真是好人。'] },
   'dealtIn.object': { mild: ['哎呀，点炮了……', '这都能胡？'], spicy: ['我这是扶贫。', '算你运气好。'] },
   'dealtIn.other': { mild: ['{object}点炮咯。'], spicy: ['{object}，这张也敢打？', '{object}又在送分了。'] },
   'bigWin.subject': { mild: ['大牌！{fan}番！', '这把值了！'], spicy: ['{fan}番，服不服？'] },
   'bigWin.object': { mild: ['这么大的牌……我哭了。'], spicy: ['你是不是开挂了？'] },
   'bigWin.other': { mild: ['哇，{fan}番，厉害了。'], spicy: ['这牌也太大了吧……'] },
+  'robbedKong.subject': { mild: ['抢杠胡，正好赶上了！'] },
   'robbedKong.object': { mild: ['杠都被抢了？！', '我的杠啊……'] },
   'robbedKong.other': { mild: ['抢杠胡！精彩。'] },
   'dangerousDiscard.other': {
@@ -43,7 +45,7 @@ export const DEFAULT_TEMPLATES: Partial<Record<TemplateKey, TemplateSet>> = {
   },
   'huaZhu.subject': { mild: ['唉，花猪了……'] },
   'huaZhu.other': { mild: ['有人当花猪咯。'], spicy: ['{subject}花猪，哈哈哈！'] },
-  'handEnd.other': { mild: ['下一局再来。', '好，再来一把。'], spicy: ['下一把我要翻本。'] },
+  'handEnd.other': { mild: ['下一局再来。', '好，再来一把。'], spicy: ['这局可真够热闹的。'] },
   'idle.other': {
     mild: ['今天天气不错。', '打牌打牌，别想太多。', '这牌越来越难打了。'],
     spicy: ['你们打得也太慢了吧。', '谁在憋大牌？我闻到了。'],
@@ -77,7 +79,7 @@ export const publicTileName = (t: Tile, language: Language = 'zh') =>
   language === 'en' ? `${rankOf(t)} ${SUIT_NAMES_EN[suitOf(t)]}` : `${rankOf(t)}${SUIT_NAMES[suitOf(t)]}`;
 
 export function roleOf(trigger: Trigger, seat: Seat): Role {
-  if (trigger.subject === seat) return 'subject';
+  if (trigger.subject === seat || trigger.coWinners?.includes(seat)) return 'subject';
   if (trigger.object === seat) return 'object';
   return 'other';
 }
@@ -132,15 +134,16 @@ export function templateLine(ctx: TemplateContext, rng: Rng): string | null {
   const own = (language === 'en' ? personality.templatesEn : personality.templates) ?? {};
   const lib: Partial<Record<string, TemplateSet>> = language === 'en' ? EN_TEMPLATES : DEFAULT_TEMPLATES;
 
-  let pool: string[] = [];
+  // The primary winner's fan and pattern need not match the other winners.
+  let pool = trigger.coWinners?.includes(seat) ? linesFor(lib['win.coWinner'], level) : [];
   const remembered = memoryKey(ctx);
   if (remembered) pool = linesFor(lib[remembered], level);
   if (!pool.length && key) pool = linesFor(lib[key], level);
   if (!pool.length) pool = linesFor(own[`${trigger.kind}.${role}`] ?? own[trigger.kind], level);
   if (!pool.length) pool = linesFor(lib[`${trigger.kind}.${role}`], level);
   if (!pool.length && role !== 'other') pool = linesFor(lib[`${trigger.kind}.other`], level);
-  // A catchphrase now and then — but a memory callback always wins.
-  if (!remembered && ctx.catchphrases?.length && rng() < 0.15) pool = ctx.catchphrases;
+  // Keep memory callbacks and scoring reactions grounded in their event.
+  if (!remembered && !trigger.paidBy && trigger.kind !== 'handEnd' && ctx.catchphrases?.length && rng() < 0.15) pool = ctx.catchphrases;
   if (!pool.length) return null;
 
   const line = pool[Math.floor(rng() * pool.length)];

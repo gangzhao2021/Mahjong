@@ -259,6 +259,39 @@ describe('LLM prompt', () => {
     expect(aside.user).toContain('对座位3说');
   });
 
+  it('reacts to a shared discard once and recognizes both winners', () => {
+    const events: GameEvent[] = ([0, 1] as Seat[]).map((seat) => ({
+      type: 'win', payments: [], win: { seat, tile: 4, from: 3, selfDraw: false, fan: seat + 1,
+        patterns: ['pingHu'], score: 2, order: seat, hand: [], melds: [] },
+    }));
+    const triggers = detectTriggers(events, { ...base, version: 7 });
+    expect(triggers).toHaveLength(1);
+    const req = buildDialogueRequest({ ...base, trigger: triggers[0], intent: { kind: 'react' } });
+    expect(req.user).toContain('老王也胡了');
+    expect(req.user).toContain('你是赢家');
+    const line = templateLine({ trigger: triggers[0], seat: 1, intent: { kind: 'react' }, personality: speaker.personality,
+      level: 'spicy', nameOf: base.nameOf, language: 'en' }, () => 0);
+    expect(line).toContain('too');
+  });
+
+  it('does not describe a robbed kong as an ordinary discard or a second win', () => {
+    const triggers = detectTriggers([
+      { type: 'kongRobbed', seat: 1, tile: 4 },
+      { type: 'win', payments: [], win: { seat: 2, tile: 4, from: 1, selfDraw: false, fan: 3,
+        patterns: ['pingHu', 'qiangGang'], score: 8, order: 0, hand: [], melds: [] } },
+    ], { ...base, version: 8 });
+    expect(triggers).toMatchObject([{ kind: 'robbedKong', subject: 2, object: 1 }]);
+    const req = buildDialogueRequest({ ...base, trigger: triggers[0], intent: { kind: 'react' } });
+    expect(req.user).toContain('小美抢杠胡');
+    expect(req.user).toContain('你是付分方');
+  });
+
+  it('distinguishes a spectator from a payer on a self-draw', () => {
+    const [trigger] = detectTriggers([{ type: 'win', payments: [], win: { seat: 2, tile: 4, selfDraw: true,
+      paidBy: [0, 3], fan: 1, patterns: ['pingHu'], score: 2, order: 0, hand: [], melds: [] } }], { ...base, version: 9 });
+    expect(buildDialogueRequest({ ...base, trigger }).user).toContain('你是旁观者');
+  });
+
   it('keeps the system prompt identical across requests (cacheable)', () => {
     const a = buildDialogueRequest({ ...base, trigger: { kind: 'idle', importance: 'low', version: 0, handIndex: 0 } });
     const b = buildDialogueRequest({ ...base, level: 'mild', trigger: { kind: 'bigWin', importance: 'high', subject: 2, fan: 4, version: 9, handIndex: 2 } });
