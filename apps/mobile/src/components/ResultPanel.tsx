@@ -1,7 +1,7 @@
 /** Hand / game settlement overlay. */
 import { patternFan, verifyDeal, type HandResult, type Pattern, type Seat, type WinRecord } from '@mahjong/engine';
 import type { RankResult, TableSnapshot } from '@mahjong/protocol';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { PATTERN_NAMES, PAYMENT_NAMES, T } from '../strings';
 import { Btn } from './ActionBar';
@@ -11,6 +11,7 @@ import { Melds } from './TableParts';
 import { Tile } from './Tile';
 
 interface Props {
+  chatButton: ReactNode;
   table: TableSnapshot;
   result: HandResult;
   countdown: number | null;
@@ -26,7 +27,7 @@ interface Props {
   onHome(): void;
 }
 
-export function ResultPanel({ table, result, countdown, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
+export function ResultPanel({ chatButton, table, result, countdown, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
   // In a friend room the next hand waits for everyone; show that this player is ready.
   const [ready, setReady] = useState(false);
   // Winning hands as large as the panel allows: up to 18 tiles (four kongs) on a line or two.
@@ -52,10 +53,13 @@ export function ResultPanel({ table, result, countdown, handCoins, gameCoins, ra
   return (
     <View style={[styles.backdrop, edges]}>
       <View style={styles.panel}>
-        <Text style={styles.title}>
-          {table.gameOver ? T.gameResult : T.handResult} · {T.hand(table.handIndex, table.handsPerGame)} ·{' '}
-          {result.reason === 'threeWon' ? T.allButOneWon(table.view.ruleSet.seats.length) : T.wallExhausted}
-        </Text>
+        <View style={styles.heading}>
+          <Text style={styles.title}>
+            {table.gameOver ? T.gameResult : T.handResult} · {T.hand(table.handIndex, table.handsPerGame)} ·{' '}
+            {result.reason === 'threeWon' ? T.allButOneWon(table.view.ruleSet.seats.length) : T.wallExhausted}
+          </Text>
+          {chatButton}
+        </View>
         {/* Coins spring in once the wallet update arrives */}
         {table.stake.multiplier > 0 && handCoins !== null && (
           <PopIn key={handCoins} from={1.8} style={[styles.coinBadge, handCoins < 0 && styles.coinLoss]}>
@@ -209,7 +213,8 @@ const styles = StyleSheet.create({
     maxHeight: '100%',
     gap: 10,
   },
-  title: { fontSize: 17, fontWeight: '800', color: '#3e2723' },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  title: { flexShrink: 1, fontSize: 17, fontWeight: '800', color: '#3e2723' },
   coins: { fontSize: 17, fontWeight: '900', color: '#5d4100' },
   coinBadge: { alignSelf: 'flex-start', backgroundColor: '#ffe082', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
   coinLoss: { backgroundColor: '#ffccbc' },

@@ -137,6 +137,9 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   const autoActed = useRef(-1);
   // Memoised on the view: a fresh object every countdown tick would restart the timer below forever.
   const inTutorial = table.gameId.startsWith('tutorial-');
+  const chatButton = inTutorial ? null : (
+    <Btn label={`💬 ${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
+  );
   const shortcut = useMemo(() => (inTutorial || table.autoPlay || me.won ? null : autoMove(view, auto)), [inTutorial, table.autoPlay, me.won, view, auto]);
   useEffect(() => {
     if (!shortcut || autoActed.current === view.version) return;
@@ -330,7 +333,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
             <>
               {!compactMenu && leaveButton()}
               <Btn label={T.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
-              <Btn label={`💬 ${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
+              {view.phase !== 'ended' && chatButton}
               {compactMenu ? <Btn label="⋯" primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
             </>
           )}
@@ -487,6 +490,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
 
       {view.phase === 'ended' && view.result && (
         <ResultPanel
+          chatButton={chatButton}
           table={table}
           result={view.result}
           countdown={table.timer?.kind === 'nextHand' ? countdown : null}
