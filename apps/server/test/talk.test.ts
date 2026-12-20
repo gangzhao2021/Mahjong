@@ -188,6 +188,35 @@ describe('player chat (PRD §7.1)', () => {
 });
 
 describe('TableTalk', () => {
+  it.each([false, true])('waits for table cooldown before a single reply, interrupted=%s', async (interrupted) => {
+    const { settings, roster } = loadDialogueConfig('global');
+    const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
+    const llm = new FakeLlm((req) => ({ text: req.user.includes('<player_message>') ? '这把我包了' : '先别急', target: 'table', sticker: 'none' }));
+    const talk = new TableTalk({
+      speakers: ([1, 2] as Seat[]).map((seat) => ({
+        seat, character: roster.characters[seat], personality: { ...roster.personalities[0], talkFrequency: 1 },
+      })),
+      humanSeat: 0, idleEveryDiscards: 9, llm, moderator: new LocalModerator(),
+      settings: { ...settings, aiReplyChance: 1, stickerFrequency: 0, maxSpeakersPerTrigger: 1 },
+      rng: () => 0.2, level: () => 'spicy', nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
+      version: () => 0, handIndex: () => 0, emit: () => {},
+    });
+    vi.useFakeTimers();
+    try {
+      talk.onPlayerChat('有把握吗？', 1);
+      await Promise.all([...talk.pending]);
+      await vi.advanceTimersByTimeAsync(settings.tableCooldownMs - 1);
+      expect(talk.chatLog.map((e) => e.seat)).toEqual([0, 1]);
+      expect(llm.requests).toHaveLength(1);
+      if (interrupted) talk.onSticker('tea');
+      await vi.runAllTimersAsync();
+      expect(talk.chatLog.filter((e) => e.kind === 'ai').map((e) => e.seat)).toEqual(interrupted ? [1] : [1, 2]);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the hand and recipient of each turn across a restart and cancels stale replies', async () => {
     const { settings, roster } = loadDialogueConfig('global');
     const character = roster.characters[0];
