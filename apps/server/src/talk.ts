@@ -72,6 +72,7 @@ export class TableTalk {
   private nextId = 1;
   private discardsSinceLine = 0;
   private nextFreeAt = 0;
+  private settledVersion: number | null = null;
   private timers = new Set<NodeJS.Timeout>();
   private disposed = false;
   /** LLM requests still in flight (tests can await them). */
@@ -102,6 +103,7 @@ export class TableTalk {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.nextFreeAt = 0;
+    this.settledVersion = null;
     this.state.llmRequestsThisHand = 0;
     this.discardsSinceLine = 0;
     // First hand of a game: the character with the most history greets the player (PRD §8).
@@ -118,6 +120,7 @@ export class TableTalk {
   /** Events must contain only public information. */
   onEvents(events: GameEvent[]): void {
     const view = this.deps.viewFor(this.deps.humanSeat);
+    if (view.phase === 'ended') this.settledVersion = this.deps.version();
     const triggers = detectTriggers(events, {
       handIndex: this.deps.handIndex(),
       version: this.deps.version(),
@@ -265,6 +268,8 @@ export class TableTalk {
   /** Drop lines whose moment has passed (PRD §6.4). */
   private stillRelevant(trigger: Trigger): boolean {
     if (trigger.handIndex !== this.deps.handIndex()) return false;
+    // The last action can both award a win and settle the hand. Keep both reactions.
+    if (this.settledVersion !== null && trigger.version < this.settledVersion) return false;
     return this.deps.version() - trigger.version <= this.deps.settings.relevanceWindowActions;
   }
 
@@ -276,6 +281,7 @@ export class TableTalk {
     target: Seat | 'table',
     source: AiLineSource,
   ): void {
+    if (!this.stillRelevant(trigger)) return;
     const now = this.now();
     const natural = source === 'llm' ? 0 : 400 + Math.floor(this.deps.rng() * 700);
     const at = Math.max(now + natural, this.nextFreeAt);
