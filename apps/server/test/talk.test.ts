@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createLlmProvider, loadDialogueConfig } from '../src/dialogueConfig';
 import { AnthropicLlm } from '../src/llm/anthropic';
 import { NoLlm, type LlmProvider } from '../src/llm/provider';
+import { Room } from '../src/room';
+import { MemoryHandLogStore } from '../src/store';
 import { TableTalk } from '../src/talk';
 import { Client, FAST, isTable, startServer } from './helpers';
 
@@ -37,6 +39,29 @@ async function joinGame(llm: LlmProvider, device = 'device-chat-1', dialogue = l
 }
 
 describe('AI characters', () => {
+  it('keeps chat from consuming the random draws used by AI decisions and timing', () => {
+    const { settings, roster } = loadDialogueConfig('global');
+    const rng = vi.fn(createRng(42));
+    const room = new Room({
+      gameId: 'test', config: CALM, ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 123, handSeed: () => 12,
+      humanSeat: 0, human: { playerId: 'p1', name: 'Sam', avatar: '' }, rng,
+      ai: roster.characters.slice(0, 3).map((character) => ({
+        character, personality: roster.personalities.find((p) => p.id === character.personalityId)!, skill: 'beginner',
+      })),
+      store: new MemoryHandLogStore(), stake: { kind: 'private', name: 'test', baseScore: 1, multiplier: 0 },
+      talk: { settings, idleEveryDiscards: 9, llm: new NoLlm(), moderator: new LocalModerator(), banterLevel: () => 'spicy' },
+    });
+    try {
+      room.start();
+      rng.mockClear();
+      room.playerChat('How is it going?', 1);
+      room.sticker('tea');
+      expect(rng).not.toHaveBeenCalled();
+    } finally {
+      room.close();
+    }
+  });
+
   it('stores how each AI line was made, without sending it to the client (Appendix D.4)', async () => {
     const dialogue = loadDialogueConfig('global');
     dialogue.settings = { ...dialogue.settings, conversationFrequency: 1, seatCooldownMs: 0, tableCooldownMs: 0, stickerFrequency: 0 };

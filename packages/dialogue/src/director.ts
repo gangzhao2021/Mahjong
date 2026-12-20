@@ -110,7 +110,8 @@ export function planSpeech(trigger: Trigger, speakers: Speaker[], ctx: PlanConte
 
 function chooseMode(trigger: Trigger, sp: Speaker, ctx: PlanContext, remaining: number): SpeechMode {
   const { settings: s, rng } = ctx;
-  if (sp.personality.stickers.length && rng() < sp.personality.stickerTendency * s.stickerFrequency * 0.35) return 'sticker';
+  // A sticker alone cannot convey the shared history behind a reunion.
+  if (trigger.kind !== 'reunion' && sp.personality.stickers.length && rng() < sp.personality.stickerTendency * s.stickerFrequency * 0.35) return 'sticker';
   // Quiet: stickers and short template reactions only — no LLM dialogue (PRD §7).
   if (ctx.level === 'quiet' || !ctx.llmAvailable) return 'template';
   if (remaining <= 0) return 'template';
