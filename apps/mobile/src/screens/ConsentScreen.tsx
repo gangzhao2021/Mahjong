@@ -3,6 +3,7 @@
  * before any device identifier is generated or personal data is sent.
  * Declining keeps the offline tutorial available.
  */
+import { BookOpen } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -81,10 +82,7 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
           )}
           <View style={formStyles.row}>
             {declined ? (
-              <>
-                <Btn label={`📖 ${T.tutorial.title}`} onPress={onOpenTutorial} />
-                <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
-              </>
+              <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
             ) : (
               <>
                 <Btn label={T.consent.decline} onPress={() => setDeclined(true)} />
@@ -92,6 +90,10 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
               </>
             )}
           </View>
+          <Pressable accessibilityRole="button" onPress={onOpenTutorial} style={styles.offline}>
+            <BookOpen size={18} color="#195a45" />
+            <Text style={styles.offlineLabel}>{T.tutorial.offline}</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </Felt>
@@ -100,7 +102,9 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
 
 const styles = StyleSheet.create({
   root: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  box: { width: '100%', backgroundColor: 'rgba(253,250,242,0.97)', borderRadius: 16, padding: 20, gap: 14, alignItems: 'center', maxWidth: 560 },
+  offline: { flexDirection: 'row', gap: 7, alignItems: 'center', minHeight: 40 },
+  offlineLabel: { fontWeight: '800', color: '#195a45' },
+  box: { width: '100%', backgroundColor: 'rgba(253,250,242,0.97)', borderRadius: 16, padding: 16, gap: 10, alignItems: 'center', maxWidth: 560 },
   title: { fontSize: 22, fontWeight: '800', color: '#3e2723' },
   body: { color: '#37474f', lineHeight: 22 },
   link: { color: '#1565c0', textDecorationLine: 'underline' },

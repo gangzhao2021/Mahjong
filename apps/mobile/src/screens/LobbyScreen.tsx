@@ -1,4 +1,5 @@
 /** Lobby: coins, daily reward, table selection and private rooms (PRD §10–§13, §24). */
+import { BookOpen, ChartColumn, ChevronRight, Coins, House, Play, ScrollText, Settings, Trophy, Users } from 'lucide-react-native';
 import { AI_LEVELS, type AccountSummary, type AiLevel, type FriendRoomInfo, type GameOptions, type PrivateRules, type ServerInfo, type TableInfo } from '@mahjong/protocol';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -12,7 +13,7 @@ import { AchievementsSheet } from './AchievementsSheet';
 import { FriendRoomEntrySheet, WaitingRoomSheet, type FriendActions } from './FriendRoomSheet';
 import { TileFan } from '../components/TileFan';
 import type { ConnectionStatus } from '../net/useGame';
-import { T, tableName } from '../strings';
+import { getLocale, T, tableName } from '../strings';
 
 interface Props {
   info: ServerInfo;
@@ -56,9 +57,10 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   // Portrait phones stack the quick start above the tables.
   const portrait = height > width;
   // Two cards side by side on a phone leave little room for English table names.
-  const narrow = portrait && width < 420;
+  const narrow = portrait ? width < 460 : width < 860;
+  const tiny = width < 360;
+  const hideChip = getLocale() === 'en' && (portrait ? tiny : width < 620);
 
-  // Quick start: new players go to practice; others to the highest table they can comfortably afford (10× the entry).
   // Quick start goes back to the table played last, or the closest cheaper one the player can still afford.
   // It never moves anyone up to higher stakes on its own; new players start at practice.
   const { lastTableId, bindReminderSnoozedUntil, practiceAiLevel } = useSettings();
@@ -82,7 +84,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   const fanTile = Math.round(Math.min(height * 0.15, 72));
   // Cards size to the screen but stop growing on big monitors, so they never turn into empty slabs.
   const cardHeight = Math.round(Math.max(64, Math.min((portrait ? width * 0.4 : height) * 0.17, 128)));
-  const chipSize = Math.round(Math.min(cardHeight * 0.62, 60));
+  const chipSize = narrow ? (width < 360 ? 28 : 34) : Math.round(Math.min(cardHeight * 0.62, 60));
 
   const renderTable = (t: TableInfo) => {
     const affordable = account.balance >= t.minCoins;
@@ -93,7 +95,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
         ? T.noCoins
         : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
     return (
-      <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, { minHeight: cardHeight }, (!affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
+      <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
         {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
         <Pressable
           accessibilityRole="button"
@@ -112,7 +114,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           </View>
         )}
         {/* Poker chip carrying the base score; the practice table has none, so it shows the table's initial */}
-        <View
+        {!hideChip && <View
           pointerEvents="none"
           style={[
             styles.stake,
@@ -122,10 +124,10 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           <Text style={[styles.stakeLabel, { color: tier.ink, fontSize: Math.round(chipSize * 0.32) }]} numberOfLines={1}>
             {t.multiplier === 0 ? tableName(t).slice(0, 1) : t.baseScore}
           </Text>
-        </View>
+        </View>}
         <View pointerEvents="box-none" style={styles.cardBody}>
           <View pointerEvents="none" style={styles.cardLines}>
-            <Text style={[styles.cardName, narrow && styles.cardNameNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            <Text style={[styles.cardName, narrow && styles.cardNameNarrow]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
               {tableName(t)}
             </Text>
             {affordable && t.multiplier !== 0 ? (
@@ -164,24 +166,29 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
       {/* The decorative fan gives way on short screens when the reminder takes a row */}
       {(!compact || portrait) && !(remindBind && height < 480) && <TileFan width={portrait ? Math.round(width * 0.12) : fanTile} />}
       <Text style={styles.brand}>{T.brand}</Text>
-      <Text style={styles.brandSub}>{T.brandSub}</Text>
+      <Text style={[styles.brandSub, getLocale() === 'en' && { letterSpacing: 0.5 }]}>{T.brandSub}</Text>
       <Pressable
         accessibilityRole="button"
         disabled={!online || blocked}
         onPress={() => play(quick.id)}
         style={({ pressed }) => [styles.quick, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
       >
-        <Text style={styles.quickText}>▶ {T.quickStart}</Text>
+        <View style={styles.inline}>
+          <Play size={18} color="#412d15" fill="#412d15" />
+          <Text style={styles.quickText}>{T.quickStart}</Text>
+        </View>
         <Text style={styles.quickSub}>
           {tableName(quick)} · {quick.multiplier === 0 ? T.noCoins : T.baseScoreN(quick.baseScore)}
         </Text>
       </Pressable>
       <View style={styles.chips}>
         <Pressable onPress={onOpenTutorial} style={[styles.chip, tutorialDone === 0 && styles.chipHot]} accessibilityRole="button">
-          <Text style={[styles.chipText, tutorialDone === 0 && styles.chipHotText]}>📖 {T.tutorialProgress(Math.max(0, tutorialDone), LESSON_COUNT)}</Text>
+          <BookOpen size={16} color={tutorialDone === 0 ? '#52390d' : '#fff5d9'} />
+          <Text style={[styles.chipText, tutorialDone === 0 && styles.chipHotText]}>{T.tutorialProgress(Math.max(0, tutorialDone), LESSON_COUNT)}</Text>
         </Pressable>
         <Pressable onPress={onOpenRules} style={styles.chip} accessibilityRole="button">
-          <Text style={styles.chipText}>📘 {T.rulesPage.entry}</Text>
+          <ScrollText size={16} color="#fff5d9" />
+          <Text style={styles.chipText}>{T.rulesPage.entry}</Text>
         </Pressable>
       </View>
     </View>
@@ -207,12 +214,12 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           style={({ pressed }) => [styles.private, blocked && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
-            <Text style={styles.privateName}>🏠 {T.privateRoom}</Text>
+            <View style={styles.inline}><House size={16} color="#ffe082" /><Text style={styles.privateName}>{T.privateRoom}</Text></View>
             <Text style={styles.privateInfo} numberOfLines={3}>
               {T.privateRoomHint}
             </Text>
           </View>
-          <Text style={styles.privateArrow}>›</Text>
+          {!narrow && <ChevronRight size={20} color="#ffe082" />}
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -221,12 +228,12 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           style={({ pressed }) => [styles.private, blocked && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
-            <Text style={styles.privateName}>👥 {T.friend.entry}</Text>
+            <View style={styles.inline}><Users size={16} color="#ffe082" /><Text style={styles.privateName}>{T.friend.entry}</Text></View>
             <Text style={styles.privateInfo} numberOfLines={3}>
               {T.friend.hint}
             </Text>
           </View>
-          <Text style={styles.privateArrow}>›</Text>
+          {!narrow && <ChevronRight size={20} color="#ffe082" />}
         </Pressable>
       </View>
     </View>
@@ -235,24 +242,24 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
 
   return (
     <Felt style={styles.root}>
-      <View style={[styles.top, portrait && styles.topPortrait, styles.capped]}>
-        <Pressable style={styles.profile} onPress={onOpenAccount} accessibilityRole="button" accessibilityLabel={T.account}>
-          <Text style={styles.avatar}>{account.avatar}</Text>
-          <View>
-            <Text style={styles.nickname} numberOfLines={1}>
-              {account.nickname}
-            </Text>
-            <Text style={styles.coins}>🪙 {account.balance.toLocaleString()}</Text>
-            <Text style={styles.rank}>🏅 {T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
+      <View style={[styles.top, styles.capped]}>
+        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }]} onPress={onOpenAccount} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
+          {!tiny && <Text style={styles.avatar}>{account.avatar}</Text>}
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.nickname} numberOfLines={1}>{account.nickname}</Text>
+            <View style={styles.inline}>
+              <Coins size={13} color="#ffda75" />
+              <Text style={styles.coins} numberOfLines={1}>{account.balance.toLocaleString()}</Text>
+            </View>
+            <Text style={styles.rank} numberOfLines={1}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
           </View>
+          {width >= 375 && <ChevronRight size={14} color="#bdd8c8" />}
         </Pressable>
         <View style={styles.topButtons}>
-          <Btn label={`📊 ${T.record.entry}`} onPress={onOpenHistory} />
-          {/* Rewards pay themselves, so this is just a place to look, with no badge nagging */}
-          <Btn label={`🏆 ${T.achievements.entry}`} onPress={() => setAchievementsOpen(true)} />
-          <Btn label={`⚙️ ${T.settings.entry}`} onPress={() => setSettingsOpen(true)} />
-          <MuteButton />
-          <Btn label={`👤 ${T.account}`} onPress={onOpenAccount} />
+          <Btn icon={ChartColumn} iconOnly={compact} label={T.record.entry} onPress={onOpenHistory} />
+          <Btn icon={Trophy} iconOnly={compact} label={T.achievements.entry} onPress={() => setAchievementsOpen(true)} />
+          <Btn icon={Settings} iconOnly={compact} label={T.settings.entry} onPress={() => setSettingsOpen(true)} />
+          <MuteButton compact={compact} />
         </View>
       </View>
 
@@ -387,32 +394,32 @@ function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerIn
 function RuleSwitch({ label, value, onChange }: { label: string; value: boolean; onChange(): void }) {
   return (
     <View style={formStyles.switchRow}>
-      <Switch value={value} onValueChange={onChange} />
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} />
       <Text style={[formStyles.label, formStyles.switchLabel]}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  root: { paddingHorizontal: 12, paddingVertical: 12, gap: 8 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  // Buttons too wide to share a row with the profile take a row of their own instead of stacking.
-  topPortrait: { flexWrap: 'wrap' },
-  topButtons: { flexDirection: 'row', gap: 6, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  topButtons: { flexDirection: 'row', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' },
   profile: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(0,0,0,0.28)',
+    gap: 5,
+    flexShrink: 1,
+    backgroundColor: '#123e32',
     borderRadius: 14,
     paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 7,
     maxWidth: 220,
   },
-  avatar: { fontSize: 30 },
+  avatar: { fontSize: 23, width: 34, lineHeight: 34, textAlign: 'center', borderRadius: 17, overflow: 'hidden', backgroundColor: '#f8eed3' },
   nickname: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  coins: { color: '#ffe082', fontWeight: '800', fontVariant: ['tabular-nums'] },
-  rank: { color: '#b2dfdb', fontSize: 12, fontWeight: '800' },
+  coins: { flexShrink: 1, color: '#ffe082', fontWeight: '800', fontVariant: ['tabular-nums'] },
+  rank: { color: '#c9e4d5', fontSize: 11, fontWeight: '800' },
   limit: { color: '#ffcc80', fontSize: 13, alignSelf: 'center' },
   bind: {
     flexDirection: 'row',
@@ -464,8 +471,8 @@ const styles = StyleSheet.create({
   quickText: { color: '#3e2723', fontSize: 20, fontWeight: '900' },
   quickSub: { color: '#5d4037', fontSize: 12, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 },
-  chip: { backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10 },
-  chipHot: { backgroundColor: '#ffd54f' },
+  chip: { flexDirection: 'row', gap: 5, alignItems: 'center', minHeight: 38, backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10 },
+  chipHot: { backgroundColor: '#fff0c7' },
   chipText: { color: '#e8f5e9', fontSize: 12, fontWeight: '700' },
   chipHotText: { color: '#5d4100' },
   tablesArea: { flex: 1, gap: 8, minHeight: 0, justifyContent: 'center' },
@@ -475,29 +482,29 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.16)',
+    backgroundColor: '#154936',
     borderWidth: 1.5,
     borderColor: 'rgba(129,199,132,0.55)',
-    borderStyle: 'dashed',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 12,
   },
-  cardNarrow: { gap: 8, paddingHorizontal: 10 },
+  cardNarrow: { gap: 6, paddingHorizontal: 7 },
+  recommended: { borderColor: '#f1cb72', backgroundColor: '#205840' },
   cardTap: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 14 },
   stake: { borderWidth: 4, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   stakeLabel: { fontWeight: '900', fontVariant: ['tabular-nums'] },
-  cardBody: { flex: 1, paddingVertical: 8, justifyContent: 'center', gap: 3 },
+  cardBody: { flex: 1, minWidth: 0, paddingVertical: 8, justifyContent: 'center', gap: 3 },
   cardLines: { gap: 3 },
   cardName: { fontSize: 17, fontWeight: '900', color: '#fff8e1' },
   cardNameNarrow: { fontSize: 14 },
   badgeWrap: { position: 'absolute', top: -8, right: 10 },
   badge: { fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, overflow: 'hidden' },
   cardFigures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
-  cardInfo: { fontSize: 12, color: '#a5d6a7', fontWeight: '700' },
-  cardAi: { fontSize: 11, color: '#c8e6c9', marginTop: 2 },
-  cardAiPick: { fontSize: 11, color: '#ffe082', fontWeight: '800', marginTop: 2 },
+  cardInfo: { fontSize: 12, color: '#e3f0e5', fontWeight: '700' },
+  cardAi: { fontSize: 12, color: '#c8e6d6', marginTop: 2 },
+  cardAiPick: { fontSize: 12, color: '#ffe082', fontWeight: '800', marginTop: 2 },
   roomRow: { flexDirection: 'row', gap: 10 },
   private: {
     flex: 1,
@@ -506,17 +513,15 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 14,
-    backgroundColor: 'rgba(0,0,0,0.16)',
+    paddingHorizontal: 10,
+    backgroundColor: '#154936',
     borderWidth: 1.5,
     borderColor: 'rgba(255,213,79,0.55)',
-    borderStyle: 'dashed',
   },
-  privateName: { fontSize: 16, fontWeight: '900', color: '#ffe082' },
+  privateName: { flexShrink: 1, fontSize: 15, fontWeight: '900', color: '#ffe082' },
   privateLines: { flex: 1, gap: 2 },
   privateInfo: { fontSize: 12, color: 'rgba(232,245,233,0.7)' },
-  privateArrow: { fontSize: 24, color: '#ffe082', fontWeight: '700' },
-  disabled: { opacity: 0.5 },
+  disabled: { opacity: 0.76 },
   pressed: { transform: [{ scale: 0.97 }] },
   short: { color: '#ffab91' },
   stepper: { fontSize: 18, fontWeight: '800', minWidth: 30, textAlign: 'center' },

@@ -1,4 +1,5 @@
 /** Lesson menu and the guided lesson view (PRD §27). */
+import { ChevronLeft } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -60,7 +61,7 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
     <Felt style={styles.menu}>
       <View style={styles.menuHead}>
         <View style={styles.menuTitles}>
-          <Text style={styles.title}>📖 {T.tutorial.title}</Text>
+          <Text style={styles.title}>{T.tutorial.title}</Text>
           <Text style={styles.subtitle}>{T.tutorial.subtitle}</Text>
         </View>
         <Text style={styles.progress}>
@@ -82,12 +83,12 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
               accessibilityLabel={tr(l.title)}
             >
               <View style={[styles.number, finished && styles.numberDone, isNext && styles.numberNext]}>
-                <Text style={[styles.numberText, (finished || isNext) && styles.numberTextOn]}>{finished ? '✓' : number}</Text>
+                <Text style={[styles.numberText, finished && styles.numberTextOn]}>{finished ? '✓' : number}</Text>
               </View>
               <View style={styles.cardBody}>
                 <Text style={styles.cardTitle}>{name}</Text>
                 <Text style={styles.cardText}>{tr(l.summary)}</Text>
-                {isNext && <Text style={styles.cardNextLabel}>▶ {T.continueLesson}</Text>}
+                {isNext && <Text style={styles.cardNextLabel}>{done.length ? T.continueLesson : T.startLesson}</Text>}
               </View>
             </Pressable>
           );
@@ -100,38 +101,38 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
 function LessonView({ lesson, onExit, onFinish }: { lesson: Lesson; onExit(): void; onFinish(): void }) {
   const t = useTutorial(lesson, onExit);
   const step = lesson.steps[t.stepIndex];
-  return (
-    <View style={styles.fill}>
-      <GameScreen game={t.game} onNewGame={() => undefined} />
-      <View style={styles.coach} pointerEvents="box-none">
-        <View style={styles.coachCard}>
+  const coach = (
+    <View style={styles.coach}>
+      <Pressable onPress={onExit} accessibilityRole="button" accessibilityLabel={T.tutorial.back} style={styles.back}>
+        <ChevronLeft size={24} color="#fff6d9" />
+      </Pressable>
+      <View style={styles.coachCard}>
+        <ScrollView key={t.stepIndex + (t.hint ? '-hint' : '')} contentContainerStyle={styles.copy}>
+          {t.hint && <Text accessibilityRole="alert" style={styles.coachHint}>{t.hint}</Text>}
           <Text style={styles.coachStep}>
             {tr(lesson.title)} · {Math.min(t.stepIndex + 1, lesson.steps.length)}/{lesson.steps.length}
           </Text>
           {t.done ? <Text style={styles.coachText}>{T.tutorial.lessonDone}</Text> : <Text style={styles.coachText}>{tr(step.text)}</Text>}
-          {/* The card can cover a speech bubble, so the lines are repeated here. */}
+          {/* Keep scripted dialogue with the instructions instead of covering seats with bubbles. */}
           {!t.done &&
             step.say?.map((line, i) => (
               <Text key={i} style={styles.coachSay}>
                 {t.game.table.seats[line.seat].avatar} {t.game.table.seats[line.seat].name}{T.colon}“{tr(line.text)}”
               </Text>
             ))}
-          {t.hint && <Text style={styles.coachHint}>{t.hint}</Text>}
-          <View style={styles.coachButtons}>
-            {t.done ? (
-              <Btn label={T.tutorial.continue} primary onPress={onFinish} />
-            ) : !step.expect ? (
-              <Btn label={T.tutorial.next} primary disabled={t.busy} onPress={t.next} />
-            ) : null}
-          </View>
-        </View>
+        </ScrollView>
+        {t.done ? (
+          <Btn label={T.tutorial.continue} primary onPress={onFinish} />
+        ) : !step.expect ? (
+          <Btn label={T.tutorial.next} primary disabled={t.busy} onPress={t.next} />
+        ) : null}
       </View>
     </View>
   );
+  return <GameScreen game={t.game} onNewGame={() => undefined} lesson={{ coach, interactive: !!step?.expect && !t.busy }} />;
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   menu: { padding: 16, gap: 12 },
   menuHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menuTitles: { flex: 1, gap: 2 },
@@ -166,21 +167,16 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, gap: 2 },
   cardTitle: { fontWeight: '900', color: '#3e2723', fontSize: 15 },
   cardText: { color: '#5d4037', fontSize: 12 },
-  cardNextLabel: { color: '#b28704', fontSize: 12, fontWeight: '800' },
-  coach: { position: 'absolute', top: 48, left: 0, right: 0, alignItems: 'center' },
+  cardNextLabel: { color: '#805600', fontSize: 12, fontWeight: '800' },
+  coach: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, maxHeight: '28%', marginBottom: 4 },
+  back: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#123f31' },
   coachCard: {
-    maxWidth: 460,
-    marginHorizontal: 12,
-    backgroundColor: 'rgba(253,250,242,0.97)',
-    borderRadius: 14,
-    padding: 12,
-    gap: 6,
-    borderWidth: 2,
-    borderColor: '#ffd54f',
+    flex: 1, flexDirection: 'row', alignItems: 'center', maxHeight: '100%',
+    backgroundColor: '#fffaf0', borderRadius: 14, padding: 8, gap: 6, borderLeftWidth: 4, borderColor: '#ffd54f',
   },
-  coachStep: { color: '#8d6e63', fontSize: 11, fontWeight: '700' },
+  copy: { gap: 4 },
+  coachStep: { color: '#786042', fontSize: 12, fontWeight: '700' },
   coachText: { color: '#3e2723', fontSize: 14, lineHeight: 20 },
   coachHint: { color: '#c62828', fontSize: 13 },
   coachSay: { color: '#6d4c41', fontSize: 13, fontStyle: 'italic' },
-  coachButtons: { flexDirection: 'row', justifyContent: 'flex-end' },
 });

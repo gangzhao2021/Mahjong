@@ -1,5 +1,6 @@
 /** Context buttons above the hand: swap, dingque, claims, self-draw, kong, discard. */
-import { suitOf, swapGiver, type Action, type HandView, type Seat, type Suit, type Tile } from '@mahjong/engine';
+import { Lightbulb, type LucideIcon } from 'lucide-react-native';
+import { rankOf, suitOf, swapGiver, type Action, type HandView, type Seat, type Suit, type Tile } from '@mahjong/engine';
 import type { DistributiveOmit } from '@mahjong/protocol';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -112,17 +113,18 @@ export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claim
 
   if (stage.kind === 'turn' && stage.seat === view.seat && legal.discard) {
     const selected = selectedTiles.length === 1 ? selectedTiles[0] : null;
+    const choice = selected !== null && legal.discard.includes(selected) ? selected : null;
     const voidFirst = me.voidSuit !== null && legal.discard.every((t) => suitOf(t) === me.voidSuit) && (me.hand ?? []).some((t) => suitOf(t) !== me.voidSuit);
     return (
       <Bar>
-        <Hint text={voidFirst ? T.voidFirst : T.discardHint} />
-        <Btn label={T.hint} onPress={onHint} />
+        {choice === null && <Hint text={voidFirst ? T.voidFirst : T.discardHint} />}
+        <Btn icon={Lightbulb} label={T.hint} onPress={onHint} />
         {legal.zimo && <Btn label={T.zimo} big danger onPress={() => onAct({ type: 'zimo' })} />}
         {legal.selfKong?.map((tile) => (
           <Btn key={tile} big kong label={`${T.kong} ${T.tileShort((tile % 9) + 1, TILE_SUITS[suitOf(tile)])}`} onPress={() => onAct({ type: 'selfKong', tile })} />
         ))}
-        {selected !== null && legal.discard.includes(selected) && (
-          <Btn label={T.discard} primary onPress={() => onAct({ type: 'discard', tile: selected })} />
+        {choice !== null && (
+          <Btn label={T.discard + ' ' + T.tileShort(rankOf(choice), TILE_SUITS[suitOf(choice)])} tile={choice} primary onPress={() => onAct({ type: 'discard', tile: choice })} />
         )}
       </Bar>
     );
@@ -224,7 +226,7 @@ function ClaimFan({
         );
       })}
       <Pressable accessibilityRole="button" accessibilityLabel={T.hint} onPress={onHint} style={({ pressed }) => [styles.fanHint, pressed && styles.pressed]}>
-        <Text style={styles.fanHintText}>💡</Text>
+        <Lightbulb size={19} color="#ffe19b" />
       </Pressable>
       {/* Seconds left to decide, right next to the choices (turns red for the last five) */}
       {countdown !== null && (
@@ -246,6 +248,9 @@ function Hint({ text }: { text: string }) {
 }
 
 interface BtnProps {
+  icon?: LucideIcon;
+  iconOnly?: boolean;
+  tile?: Tile;
   label: string;
   onPress(): void;
   disabled?: boolean;
@@ -256,7 +261,7 @@ interface BtnProps {
   kong?: boolean;
 }
 
-export function Btn({ label, onPress, disabled, primary, danger, big, kong }: BtnProps) {
+export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, primary, danger, big, kong }: BtnProps) {
   return (
     <Pressable
       onPress={() => {
@@ -264,9 +269,11 @@ export function Btn({ label, onPress, disabled, primary, danger, big, kong }: Bt
         onPress();
       }}
       disabled={disabled}
+      accessibilityLabel={label}
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.btn,
+        iconOnly && styles.tool,
         primary && styles.primary,
         danger && styles.danger,
         kong && styles.kong,
@@ -275,7 +282,9 @@ export function Btn({ label, onPress, disabled, primary, danger, big, kong }: Bt
         pressed && styles.pressed,
       ]}
     >
-      <Text style={[styles.btnText, big && styles.bigText, kong && styles.kongText]}>{label}</Text>
+      {Icon && <Icon size={iconOnly ? 20 : 17} color={iconOnly && !primary ? '#fff3d5' : '#254a40'} />}
+      {tile !== undefined && <TileView tile={tile} width={30} />}
+      {!iconOnly && <Text style={[styles.btnText, big && styles.bigText, kong && styles.kongText]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -296,7 +305,6 @@ const styles = StyleSheet.create({
   fanSuggested: { shadowColor: '#ffd54f', shadowOpacity: 1, shadowRadius: 14, borderColor: '#ffd54f', borderWidth: 3 },
   fanText: { fontWeight: '900' },
   fanHint: { position: 'absolute', right: 0, top: 0, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
-  fanHintText: { fontSize: 16 },
   fanTimer: { position: 'absolute', left: 0, top: 0, minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 6, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   fanTimerLow: { backgroundColor: '#c62828' },
   fanTimerText: { color: '#fff', fontSize: 16, fontWeight: '900', fontVariant: ['tabular-nums'] },
@@ -304,16 +312,19 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
   hint: { color: '#e8f5e9', fontSize: 13, marginRight: 4 },
   btn: {
+    flexDirection: 'row',
+    gap: 5,
     minWidth: 52,
     minHeight: 40,
     paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: '#eceff1',
+    borderRadius: 13,
+    backgroundColor: '#faf7eb',
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: 3,
-    borderColor: '#90a4ae',
+    borderColor: '#c4bba4',
   },
+  tool: { minWidth: 40, width: 40, paddingHorizontal: 0, borderWidth: 1, borderBottomWidth: 1, borderColor: '#56836e', backgroundColor: '#113e33' },
   primary: { backgroundColor: '#ffd54f', borderColor: '#c49000' },
   danger: { backgroundColor: '#ef5350', borderColor: '#a31515' },
   kong: { backgroundColor: CLAIM_STYLE.kong.fill, borderColor: CLAIM_STYLE.kong.edge },
@@ -321,6 +332,6 @@ const styles = StyleSheet.create({
   big: { minWidth: 64, minHeight: 48 },
   disabled: { opacity: 0.4 },
   pressed: { transform: [{ translateY: 2 }] },
-  btnText: { fontSize: 15, fontWeight: '800', color: '#263238' },
+  btnText: { flexShrink: 1, fontSize: 15, fontWeight: '800', color: '#203d35' },
   bigText: { fontSize: 20 },
 });
