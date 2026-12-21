@@ -7,7 +7,7 @@ import { rankOf, suitOf, type Suit, type Tile as TileKind } from '@mahjong/engin
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { RANK_NAMES, SUIT_NAMES, T } from '../strings';
-import { Tile } from './Tile';
+import { Tile, TILE_RATIO } from './Tile';
 
 export interface HandTile {
   key: string;
@@ -113,6 +113,7 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
   const lastTap = useRef(0);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const lift = Math.round(width * 0.35);
   const pressStart = useRef<{ x: number; y: number } | null>(null);
 
   // One responder handles both gestures, identically for touch and mouse:
@@ -149,7 +150,7 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled: dimmed }}
-      onStartShouldSetResponder={() => true}
+      onStartShouldSetResponder={() => !dimmed}
       onResponderTerminationRequest={() => false}
       onResponderGrant={(e) => {
         pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
@@ -170,20 +171,23 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
       }}
       style={{
         marginLeft: gap,
+        minHeight: Math.max(44, Math.round(width * TILE_RATIO) + lift),
+        justifyContent: 'flex-end',
         cursor: canDiscard ? 'pointer' : undefined,
-        transform: [{ translateY: selected ? -width * 0.35 : hovered && canDiscard ? -width * 0.12 : 0 }],
         zIndex: pressed ? 10 : undefined,
       }}
     >
-      <Tile tile={item.tile} width={width} dimmed={dimmed} highlighted={selected} />
-      {(kongable || received) && <View pointerEvents="none" style={[styles.mark, received && styles.receivedMark, kongable && styles.kongMark, { top: -Math.max(5, width * 0.14) }]} />}
-      {ready && (
-        <View pointerEvents="none" style={[styles.readyWrap, { top: -Math.max(5, width * 0.14) - 16 }]}>
-          <Text style={styles.readyMark}>{T.readyMark}</Text>
-        </View>
-      )}
+      <View pointerEvents="none" style={{ transform: [{ translateY: selected ? -lift : hovered && canDiscard ? -width * 0.12 : 0 }] }}>
+          <Tile tile={item.tile} width={width} dimmed={dimmed} highlighted={selected} />
+        {(kongable || received) && <View pointerEvents="none" style={[styles.mark, received && styles.receivedMark, kongable && styles.kongMark, { top: -Math.max(5, width * 0.14) }]} />}
+        {ready && (
+          <View pointerEvents="none" style={[styles.readyWrap, { top: -Math.max(5, width * 0.14) - 16 }]}>
+            <Text style={styles.readyMark}>{T.readyMark}</Text>
+          </View>
+        )}
+      </View>
       {magnify && pressed && (
-        <View pointerEvents="none" style={[styles.magnifier, { bottom: width * 1.6, left: (width - width * MAGNIFY) / 2 }]}>
+        <View pointerEvents="none" style={[styles.magnifier, { bottom: Math.max(46, width * TILE_RATIO + lift), left: (width - width * MAGNIFY) / 2 }]}>
           <Tile tile={item.tile} width={Math.round(width * MAGNIFY)} highlighted={selected} />
         </View>
       )}

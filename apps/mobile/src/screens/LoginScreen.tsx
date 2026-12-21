@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appleAvailable, signInWithApple, signInWithGoogle, signInWithWechat, SignInUnavailable } from '../auth/social';
+import { BookOpen } from 'lucide-react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { TileFan } from '../components/TileFan';
@@ -97,7 +98,7 @@ export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
             )}
           </View>
           {error && <Text style={formStyles.error}>{error}</Text>}
-          <Btn label={`📖 ${T.tutorial.fromLogin}`} onPress={onOpenTutorial} />
+          <Btn icon={BookOpen} label={T.tutorial.fromLogin} onPress={onOpenTutorial} />
           <Text style={formStyles.hint}>{T.login.privacy}</Text>
           <LegalLinks />
           {info.region !== 'china' && <LanguagePicker label={false} />}

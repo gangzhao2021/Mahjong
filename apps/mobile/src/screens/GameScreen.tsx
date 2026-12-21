@@ -1,7 +1,8 @@
+import { Layers, MessageCircle, Zap } from 'lucide-react-native';
 import { chooseAction, chooseDiscard, chooseSwap } from '@mahjong/ai-play';
 import { suitOf, type Action, type GameEvent, type HandView, type Seat, type Suit, type Tile as TileKind } from '@mahjong/engine';
 import type { DistributiveOmit, TableSnapshot } from '@mahjong/protocol';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCueSounds } from '../audio/cues';
@@ -16,6 +17,7 @@ import { ResultPanel } from '../components/ResultPanel';
 import { Felt, useOverlayEdges } from '../components/Felt';
 import { useBackPress } from '../components/useBackPress';
 import { HandWarnings, InsightPanel, TileTracker } from '../components/Insight';
+import { handTileWidth } from '../game/handLayout';
 import { readyDiscards } from '../game/insight';
 import { autoMove, updateAutoSettings, useAutoSettings, type AutoSettings } from '../game/autoActions';
 import { useAiVoice, useVoiceCallouts } from '../audio/voice';
@@ -45,7 +47,7 @@ interface Spotlight {
   tile: TileKind;
 }
 
-export function GameScreen({ game, onNewGame }: { game: GameApi & { table: TableSnapshot }; onNewGame(): void }) {
+export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: ReactNode; interactive: boolean }; game: GameApi & { table: TableSnapshot }; onNewGame(): void }) {
   const { table, receivedAt } = game;
   const view = table.view;
   const me = view.players[view.seat];
@@ -70,6 +72,8 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   const pondColumn = portrait ? POND_LINE_PORTRAIT : POND_COLUMN;
   // Portrait ponds take the whole middle of the screen, so they size to it rather than to the tile scale.
   const [middleSize, setMiddleSize] = useState<{ width: number; height: number } | null>(null);
+  const [pondHeight, setPondHeight] = useState(0);
+  const pondScale = middleSize && pondHeight ? Math.min(1, middleSize.height / pondHeight) : 1;
   const pondTile = portrait && middleSize ? portraitPondTile(middleSize, smallTile) : smallTile;
   const seatAt = (side: Side) => ((view.seat + side) % 4) as Seat;
   const sideOf = (seat: Seat) => ((seat - view.seat + 4) % 4) as Side;
@@ -107,9 +111,8 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   // Size my tiles so the seat card, melds (drawn at 3/4 size) and the whole hand fit on one row.
   // In portrait the seat card and melds sit above the hand, which gets the whole width.
   const meldTiles = me.melds.reduce((n, m) => n + (m.type === 'pong' ? 3 : 4), 0);
-  const handSlots = me.handCount + (drawn !== null ? 0.4 : 0) + (portrait ? 0 : meldTiles * 0.75 + me.melds.length * 0.2) + 0.5;
-  const handRoom = width - 24 - (portrait ? 0 : MY_SEAT_WIDTH);
-  const handTile = Math.max(portrait ? 20 : 24, Math.min(Math.round(54 * settings.tileScale), Math.floor(handRoom / handSlots)));
+  const handTile = handTileWidth(width - (portrait ? 8 : 24), me.handCount, drawn !== null, settings.tileScale,
+    portrait ? 0 : MY_SEAT_WIDTH, portrait ? 0 : meldTiles, portrait ? 0 : me.melds.length);
 
   // Selections only make sense for the hand they were made on.
   const handKey = `${table.handIndex}:${view.phase}:${(me.hand ?? []).join(',')}`;
@@ -136,9 +139,10 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   // Shortcut moves, at most one per view version, after a short beat so the player sees what happened.
   const autoActed = useRef(-1);
   // Memoised on the view: a fresh object every countdown tick would restart the timer below forever.
-  const inTutorial = table.gameId.startsWith('tutorial-');
+  const inTutorial = !!lesson;
+  const explaining = lesson && !lesson.interactive;
   const chatButton = inTutorial ? null : (
-    <Btn label={`💬 ${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
+    <Btn icon={MessageCircle} label={`${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
   );
   const shortcut = useMemo(() => (inTutorial || table.autoPlay || me.won ? null : autoMove(view, auto)), [inTutorial, table.autoPlay, me.won, view, auto]);
   useEffect(() => {
@@ -238,7 +242,8 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
         </View>
       );
     }
-    const backWidth = side === 2 ? topBackTile(p.handCount) : Math.round(backTile * 0.75);
+    const sideLimit = middleSize ? Math.floor(middleSize.height / Math.max(1, p.handCount)) - 1 : 0;
+    const backWidth = side === 2 ? topBackTile(p.handCount) : Math.min(sideLimit, Math.round(backTile * 0.75));
     const backs = p.hand || backWidth < MIN_BACK_TILE ? null : <ConcealedTiles count={p.handCount} width={backWidth} vertical={side !== 2} />;
     const revealed = p.hand && (
       <View style={styles.revealed}>
@@ -303,7 +308,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
     <>
       <MuteButton then={then} />
       <Btn
-        label={`🀄 ${T.tracker}`}
+        icon={Layers} label={T.tracker}
         primary={trackerOpen}
         onPress={() => {
           then?.();
@@ -311,7 +316,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
         }}
       />
       <Btn
-        label={`⚡ ${T.autoMenu}`}
+        icon={Zap} label={T.autoMenu}
         primary={auto.win || auto.noClaims || auto.tsumogiri}
         onPress={() => {
           then?.();
@@ -324,36 +329,37 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
   return (
     <Felt>
       <View style={[styles.stage, { width, height, transform: [{ scale }] }]}>
-      {/* Top row: menu, opposite player, hand info */}
-      <View style={[styles.topRow, portrait && styles.topRowPortrait]}>
-        <View style={styles.menu}>
-          {inTutorial ? (
-            <Btn label={T.tutorial.back} onPress={game.leaveGame} />
-          ) : (
-            <>
+      {lesson?.coach}
+      {/* Lessons have their own header, with no live-game controls. */}
+      {!(lesson && portrait) && (
+        <View style={[styles.topRow, portrait && styles.topRowPortrait]}>
+          {!lesson && (
+            <View style={styles.menu}>
               {!compactMenu && leaveButton()}
               <Btn label={T.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
               {view.phase !== 'ended' && chatButton}
               {compactMenu ? <Btn label="⋯" primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
-            </>
+            </View>
+          )}
+          {!portrait && (
+            <View style={styles.topSeat} onLayout={(e) => setTopSeatWidth(e.nativeEvent.layout.width)}>
+              {opponent(2)}
+            </View>
+          )}
+          {!lesson && (
+            <View style={[styles.stake, portrait && styles.stakePortrait]}>
+              <Text style={styles.handInfo}>
+                {T.modeName(view.ruleSet.xueliu)} · {T.hand(table.handIndex, table.handsPerGame)}
+              </Text>
+              <Text style={styles.handInfo}>
+                {tableName(table.stake)}
+                {table.stake.inviteCode ? ` ${T.inviteCode} ${table.stake.inviteCode}` : ''} · {table.stake.multiplier ? T.baseScoreN(table.stake.baseScore) : T.noCoins}
+              </Text>
+              {table.stake.multiplier > 0 && <Text style={styles.coinLine}>{T.gameCoins(gameCoins)}</Text>}
+            </View>
           )}
         </View>
-        {!portrait && (
-          <View style={styles.topSeat} onLayout={(e) => setTopSeatWidth(e.nativeEvent.layout.width)}>
-            {opponent(2)}
-          </View>
-        )}
-        <View style={[styles.stake, portrait && styles.stakePortrait]}>
-          <Text style={styles.handInfo}>
-            {T.modeName(view.ruleSet.xueliu)} · {T.hand(table.handIndex, table.handsPerGame)}
-          </Text>
-          <Text style={styles.handInfo}>
-            {tableName(table.stake)}
-            {table.stake.inviteCode ? ` ${T.inviteCode} ${table.stake.inviteCode}` : ''} · {table.stake.multiplier ? T.baseScoreN(table.stake.baseScore) : T.noCoins}
-          </Text>
-          {table.stake.multiplier > 0 && <Text style={styles.coinLine}>{T.gameCoins(gameCoins)}</Text>}
-        </View>
-      </View>
+      )}
 
       {/* Portrait: left, opposite and right player along the top, each in its own corner */}
       {portrait && (
@@ -368,18 +374,20 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
       <View style={styles.middle} onLayout={(e) => setMiddleSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
         {!portrait && opponent(3)}
         <View style={styles.center}>
-          <Pond side={2} discards={view.players[seatAt(2)].discards} tileWidth={pondTile} perLine={pondRow} lastDiscard={marked(seatAt(2))} />
-          <View style={styles.centerRow}>
-            <Pond side={3} discards={view.players[seatAt(3)].discards} tileWidth={pondTile} perLine={pondColumn} lastDiscard={marked(seatAt(3))} />
-            <Compass
-              winds={([0, 1, 2, 3] as Side[]).map(windOf)}
-              active={activeSeat !== null ? sideOf(activeSeat) : null}
-              wallCount={`${T.wall} ${view.wallCount}`}
-              timer={myTurnTimer}
-            />
-            <Pond side={1} discards={view.players[seatAt(1)].discards} tileWidth={pondTile} perLine={pondColumn} lastDiscard={marked(seatAt(1))} />
+          <View onLayout={(e) => setPondHeight(e.nativeEvent.layout.height)} style={[styles.ponds, { transform: [{ scale: pondScale }] }]}>
+            <Pond side={2} discards={view.players[seatAt(2)].discards} tileWidth={pondTile} perLine={pondRow} lastDiscard={marked(seatAt(2))} />
+            <View style={styles.centerRow}>
+              <Pond side={3} discards={view.players[seatAt(3)].discards} tileWidth={pondTile} perLine={pondColumn} lastDiscard={marked(seatAt(3))} />
+              <Compass
+                winds={([0, 1, 2, 3] as Side[]).map(windOf)}
+                active={activeSeat !== null ? sideOf(activeSeat) : null}
+                wallCount={`${T.wall} ${view.wallCount}`}
+                timer={myTurnTimer}
+              />
+              <Pond side={1} discards={view.players[seatAt(1)].discards} tileWidth={pondTile} perLine={pondColumn} lastDiscard={marked(seatAt(1))} />
+            </View>
+            <Pond side={0} discards={me.discards} tileWidth={pondTile} perLine={pondRow} lastDiscard={marked(view.seat)} />
           </View>
-          <Pond side={0} discards={me.discards} tileWidth={pondTile} perLine={pondRow} lastDiscard={marked(view.seat)} />
         </View>
         {!portrait && opponent(1)}
         {/* Keep the discard beside the compass, outside the speech lanes. */}
@@ -390,7 +398,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
             <Text numberOfLines={2} style={styles.spotlightText}>{T.discardedBy(table.seats[spotlight.seat].name)}</Text>
           </PopIn>
         )}
-        {middleSize && (
+        {!inTutorial && middleSize && (
           <SpeechBubbles
             chat={chat}
             catalog={game.catalog}
@@ -406,45 +414,46 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
 
       {/* Bottom: my seat */}
       <View style={styles.bottom}>
-        {/* Bottom padding leaves room for selected tiles, which lift into this area */}
-        <View style={[styles.bottomBar, { paddingBottom: Math.round(handTile * 0.35) }]}>
-        <View style={styles.insights}>
-          <HandWarnings view={view} />
-          <InsightPanel view={view} focus={focusTile} tileWidth={Math.round(handTile * 0.55)} />
-        </View>
-        <View style={styles.actions}>
-          {/* While the claim fan is up, the tip sits to its left instead of under it */}
-          {tipId && <CoachTip key={tipId} id={tipId} offset={tipId === 'claim' || (tipId === 'win' && stage.kind !== 'turn') ? claimFanSize(handTile).width + 8 : 0} />}
-          {timeRunningOut && (
-            <PopIn key={`warn${myTurnTimer}`} from={1.15} style={styles.warning}>
-              <Text style={styles.warningText}>⏰ {T.timeoutWarning(myTurnTimer)}</Text>
-            </PopIn>
-          )}
-          {!table.autoPlay && (
-            <ActionBar
-              view={view}
-              selectedTiles={selected.map((s) => s.tile)}
-              tileWidth={handTile}
-              onAct={(a) => game.act(a)}
-              onHint={onHint}
-              claimHint={claimHint?.version === view.version ? claimHint.action : null}
-              nameOf={(seat) => table.seats[seat].name}
-              claimCountdown={table.timer?.kind === 'claim' && !table.autoPlay ? myTurnTimer : null}
-            />
-          )}
-          {/* Takes the action buttons' place while auto-playing, beside the waits rather than over them. Once I've won at 血战 the hand goes on without me, so 托管 no longer matters (and the skip button takes that spot) */}
-          {table.autoPlay && !(iWon && !view.ruleSet.xueliu) && (
-            <Pressable style={styles.banner} onPress={() => game.setAutoPlay(false)}>
-              <Text style={styles.bannerText}>{T.autoPlayOn}</Text>
-            </Pressable>
-          )}
-          {/* After my win (血战) the others play on; this bar is free, so the shortcut to the results sits here, off the ponds */}
-          {iWon && view.phase === 'play' && !table.fastForward && !friendTable && !view.ruleSet.xueliu && (
-            <Btn label={T.skipToResults} primary onPress={game.skipToResults} />
-          )}
-        </View>
-        </View>
-        <View style={[styles.myRow, portrait && styles.myRowPortrait]}>
+        {!explaining && (
+          <View style={styles.bottomBar}>
+            <View style={styles.insights}>
+              <HandWarnings view={view} />
+              <InsightPanel view={view} focus={focusTile} tileWidth={Math.max(17, Math.round(handTile * 0.55))} />
+            </View>
+            <View style={styles.actions}>
+              {/* While the claim fan is up, the tip sits to its left instead of under it */}
+              {tipId && <CoachTip key={tipId} id={tipId} offset={tipId === 'claim' || (tipId === 'win' && stage.kind !== 'turn') ? claimFanSize(handTile).width + 8 : 0} />}
+              {timeRunningOut && (
+                <PopIn key={`warn${myTurnTimer}`} from={1.15} style={styles.warning}>
+                  <Text style={styles.warningText}>⏰ {T.timeoutWarning(myTurnTimer)}</Text>
+                </PopIn>
+              )}
+              {!table.autoPlay && (
+                <ActionBar
+                  view={view}
+                  selectedTiles={selected.map((s) => s.tile)}
+                  tileWidth={handTile}
+                  onAct={(a) => game.act(a)}
+                  onHint={onHint}
+                  claimHint={claimHint?.version === view.version ? claimHint.action : null}
+                  nameOf={(seat) => table.seats[seat].name}
+                  claimCountdown={table.timer?.kind === 'claim' && !table.autoPlay ? myTurnTimer : null}
+                />
+              )}
+              {/* Takes the action buttons' place while auto-playing, beside the waits rather than over them. Once I've won at 血战 the hand goes on without me, so 托管 no longer matters (and the skip button takes that spot) */}
+              {table.autoPlay && !(iWon && !view.ruleSet.xueliu) && (
+                <Pressable style={styles.banner} onPress={() => game.setAutoPlay(false)}>
+                  <Text style={styles.bannerText}>{T.autoPlayOn}</Text>
+                </Pressable>
+              )}
+              {/* After my win (血战) the others play on; this bar is free, so the shortcut to the results sits here, off the ponds */}
+              {iWon && view.phase === 'play' && !table.fastForward && !friendTable && !view.ruleSet.xueliu && (
+                <Btn label={T.skipToResults} primary onPress={game.skipToResults} />
+              )}
+            </View>
+          </View>
+        )}
+        <View style={[styles.myRow, portrait && styles.myRowPortrait, !portrait && !explaining && readyAfter.length > 0 && { paddingTop: 16 }]}>
           <View style={[styles.mySeatRow, portrait && styles.mySeatRowPortrait]}>
           <View style={styles.mySeat}>
             <SeatCard
@@ -460,6 +469,7 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
           </View>
           <Melds melds={me.melds} tileWidth={Math.round(handTile * 0.75)} />
           </View>
+          <View pointerEvents={explaining ? 'none' : 'auto'} accessibilityElementsHidden={!!explaining} importantForAccessibility={explaining ? 'no-hide-descendants' : 'auto'}>
           <PlayerHand
             hand={me.hand ?? []}
             drawn={drawn}
@@ -475,12 +485,13 @@ export function GameScreen({ game, onNewGame }: { game: GameApi & { table: Table
             kongable={table.autoPlay ? [] : (view.legal.selfKong ?? [])}
             // The swapped-in tiles stay marked through 定缺 and until the first discard.
             received={view.phase === 'dingque' || (view.phase === 'play' && me.discards.length === 0) ? (view.swapReceived ?? []) : []}
-            readyAfter={readyAfter}
+            readyAfter={explaining ? [] : readyAfter}
           />
+          </View>
         </View>
       </View>
 
-      {table.seats.some((s) => !s.isHuman) && <AiNotice />}
+      {!inTutorial && table.seats.some((s) => !s.isHuman) && <AiNotice />}
 
       {callouts.map((c) => (
         <PopIn key={c.id} pointerEvents="none" from={0.3} style={[styles.callout, c.win && styles.calloutWin, CALLOUT_POSITION[c.side]]}>
@@ -572,7 +583,7 @@ function LeaveDialog({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): v
 function AutoMenu({ auto, onClose }: { auto: AutoSettings; onClose(): void }) {
   const row = (key: keyof AutoSettings, label: string) => (
     <View style={styles.autoRow}>
-      <Switch value={auto[key]} onValueChange={(v) => updateAutoSettings({ [key]: v })} />
+      <Switch accessibilityLabel={label} value={auto[key]} onValueChange={(v) => updateAutoSettings({ [key]: v })} />
       <Text style={styles.autoLabel}>{label}</Text>
     </View>
   );
@@ -756,7 +767,8 @@ const styles = StyleSheet.create({
   column: { flexDirection: 'column', maxWidth: 170 },
   revealed: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: 260 },
   shrink: { flexShrink: 1, minWidth: 0, maxWidth: '100%' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  ponds: { alignItems: 'center', gap: 4 },
   centerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bottom: { gap: 4 },
   autoBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: 54, paddingLeft: 12 },
@@ -784,9 +796,9 @@ const styles = StyleSheet.create({
   },
   tipText: { flexShrink: 1, color: '#4e342e', fontSize: 14, fontWeight: '700' },
   myRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
-  myRowPortrait: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  myRowPortrait: { flexDirection: 'column', alignItems: 'center', gap: 4, marginHorizontal: -8 },
+  mySeatRowPortrait: { alignSelf: 'flex-start', marginHorizontal: 8, flexWrap: 'wrap', flexShrink: 1 },
   mySeatRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, flexShrink: 0 },
-  mySeatRowPortrait: { flexWrap: 'wrap', flexShrink: 1 },
   mySeat: { maxWidth: MY_SEAT_WIDTH - 10, flexShrink: 0 },
   callout: {
     position: 'absolute',

@@ -323,8 +323,8 @@ export const LESSONS: Lesson[] = [
       },
       {
         text: {
-          zh: '正式牌局中，点左上角「💬 聊天」可以和他们说话、发表情、选快捷语。嫌吵的话，在「账号」里把嘴碎程度调成「安静」。',
-          en: 'In a live game, tap "💬 Chat" in the top left to talk to them, send stickers or quick phrases. Too noisy? Set table talk to "Quiet" under Account.',
+          zh: '正式牌局中，点左上角「聊天」可以和他们说话、发表情、选快捷语。嫌吵的话，在「账号」里把嘴碎程度调成「安静」。',
+          en: 'In a live game, tap "Chat" in the top left to talk to them, send stickers or quick phrases. Too noisy? Set table talk to "Quiet" under Account.',
         },
       },
       {
