@@ -3,6 +3,7 @@ import { colors, typography, screenInsets, pressed as pressFeedback } from '../t
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
+import { useViewport } from '../components/useViewport';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
@@ -30,8 +31,8 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
   const [done, setDone] = useState<string[] | null>(null);
   const [lesson, setLesson] = useState<Lesson | null>(null);
   // One card per row on a phone held upright, two on a small landscape screen, three when there's room.
-  const { width, height } = useWindowDimensions();
-  const cardBasis = width < 520 ? '100%' : width < 800 ? '45%' : '30%';
+  const { width, height, large, short } = useViewport();
+  const cardBasis = large || width < 520 ? '100%' : width < 800 ? '45%' : '30%';
 
   useEffect(() => {
     void loadTutorialProgress().then(setDone);
@@ -61,10 +62,10 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
   }
 
   const next = LESSONS.find((l) => !done.includes(l.id));
-  return (
-    <Felt style={screenInsets(width, height)}>
-      <View style={styles.menuHead}>
-        <View style={styles.menuTitles}>
+  const header = (
+    <>
+      <View style={[styles.menuHead, large && { flexWrap: 'wrap' }]}>
+        <View style={[styles.menuTitles, large && { flex: 0, flexBasis: '100%' }]}>
           <Text accessibilityRole="header" style={styles.title}>{T.tutorial.title}</Text>
           <Text style={styles.subtitle}>{next ? T.tutorial.subtitle : T.tutorial.allDone}</Text>
         </View>
@@ -77,7 +78,13 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
         accessibilityValue={{ min: 0, max: LESSONS.length, now: done.length }}>
         {LESSONS.map(l => <View key={l.id} style={[styles.segment, done.includes(l.id) && styles.filled]} />)}
       </View>
+    </>
+  );
+  return (
+    <Felt style={screenInsets(width, height)}>
+      {!large && !short && header}
       <ScrollView contentContainerStyle={styles.cards}>
+        {(large || short) && header}
         {LESSONS.map((l, i) => {
           const finished = done.includes(l.id);
           const isNext = l === next;
@@ -85,7 +92,7 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
           return (
             <Pressable
               key={l.id}
-              style={({ pressed }) => [styles.card, { flexBasis: cardBasis }, isNext && styles.cardNext, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.card, { flexBasis: cardBasis }, large && styles.largeCard, isNext && styles.cardNext, pressed && styles.pressed]}
               onPress={() => setLesson(l)}
               accessibilityRole="button"
               accessibilityLabel={tr(l.title)}
@@ -94,11 +101,11 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
               <View style={[styles.number, finished && styles.numberDone, isNext && styles.numberNext]}>
                 {finished ? <Check color="#fff" size={20} /> : <Text style={styles.numberText}>{number}</Text>}
               </View>
-              <View style={styles.cardBody}>
+              <View style={[styles.cardBody, large && { flex: 0, flexBasis: 'auto', width: '100%' }]}>
                 <Text style={styles.cardTitle}>{name}</Text>
                 <Text style={styles.cardText}>{tr(l.summary)}</Text>
               </View>
-              {isNext ? <Text style={styles.cardNextLabel}>{done.length ? T.continueLesson : T.startLesson}</Text>
+              {isNext ? <Text style={[styles.cardNextLabel, large && { maxWidth: '100%' }]}>{done.length ? T.continueLesson : T.startLesson}</Text>
                 : finished ? <Text style={styles.review}>{T.tutorial.review}</Text> : <ChevronRight color="#577366" size={18} />}
             </Pressable>
           );
@@ -175,9 +182,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
+  largeCard: { flexDirection: 'column', alignItems: 'flex-start' },
   cardNext: { backgroundColor: '#ffedb1', borderWidth: 2, borderColor: '#ffcf4c' },
   pressed: pressFeedback,
-  number: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#e8e0cc', alignItems: 'center', justifyContent: 'center' },
+  number: { minWidth: 40, minHeight: 40, borderRadius: 20, backgroundColor: '#e8e0cc', alignItems: 'center', justifyContent: 'center' },
   numberDone: { backgroundColor: '#20684b' },
   numberNext: { backgroundColor: colors.gold },
   numberText: { fontSize: 18, fontWeight: '900', color: colors.muted },

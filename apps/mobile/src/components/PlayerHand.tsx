@@ -148,7 +148,15 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
 
   return (
     <View
+      accessible
       accessibilityRole="button"
+      accessibilityActions={dimmed ? [] : [{ name: 'activate' }]}
+      accessibilityHint={dimmed ? undefined : canDiscard && selected ? T.tileMarks.discard : T.tileMarks.select}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (dimmed || nativeEvent.actionName !== 'activate') return;
+        if (canDiscard && selected) onDiscard(item.tile);
+        else onSelect(item);
+      }}
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled: dimmed }}
       onStartShouldSetResponder={() => !dimmed}
@@ -178,12 +186,12 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
         zIndex: pressed ? 10 : undefined,
       }}
     >
-      <View pointerEvents="none" style={{ transform: [{ translateY: selected ? -lift : hovered && canDiscard ? -width * 0.12 : 0 }] }}>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [{ translateY: selected ? -lift : hovered && canDiscard ? -width * 0.12 : 0 }] }}>
           <Tile tile={item.tile} width={width} dimmed={dimmed} highlighted={selected} />
         {(kongable || received) && <View pointerEvents="none" style={[styles.mark, received && styles.receivedMark, kongable && styles.kongMark, { top: -Math.max(5, width * 0.14) }]} />}
         {ready && (
           <View pointerEvents="none" style={[styles.readyWrap, { top: -Math.max(5, width * 0.14) - 16 }]}>
-            <Text style={styles.readyMark}>{T.readyMark}</Text>
+            <Text maxFontSizeMultiplier={1.2} style={styles.readyMark}>{T.readyMark}</Text>
           </View>
         )}
       </View>

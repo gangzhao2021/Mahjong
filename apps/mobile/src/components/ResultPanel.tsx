@@ -14,6 +14,7 @@ import { Melds } from './TableParts';
 import { Tile } from './Tile';
 
 interface Props {
+  hidden?: boolean;
   chatButton: ReactNode;
   table: TableSnapshot;
   result: HandResult;
@@ -30,13 +31,14 @@ interface Props {
   onHome(): void;
 }
 
-export function ResultPanel({ chatButton, table, result, countdown, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
+export function ResultPanel({ hidden, chatButton, table, result, countdown, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
   // In a friend room the next hand waits for everyone; show that this player is ready.
   const [ready, setReady] = useState(false);
   // Winning hands as large as the panel allows: up to 18 tiles (four kongs) on a line or two.
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const compact = height < 430;
-  const edges = useOverlayEdges(12);
+  const edges = useOverlayEdges(compact ? 6 : 12);
+  const flow = fontScale >= 1.35 || height - Number(edges.paddingTop) - Number(edges.paddingBottom) < 240;
   const handTile = Math.max(16, Math.min(34, Math.floor((Math.min(width - 24, PANEL_MAX_WIDTH) - 61) / 14)));
   const name = (seat: Seat) => table.seats[seat].name;
   // Who actually paid: on a self-draw only the players still in the hand (血战 winners who left don't).
@@ -54,19 +56,45 @@ export function ResultPanel({ chatButton, table, result, countdown, handCoins, g
     return '';
   };
 
+  const heading = (
+    <View style={styles.heading}>
+      <View style={styles.summary}>
+        <Text accessibilityRole="header" style={styles.title}>{table.gameOver ? T.gameResult : T.handResult}</Text>
+        <Text style={styles.subtitle}>
+          {T.hand(table.handIndex, table.handsPerGame)} · {result.reason === 'threeWon' ? T.allButOneWon(table.view.ruleSet.seats.length) : T.wallExhausted}
+        </Text>
+      </View>
+      {chatButton}
+    </View>
+  );
+  const actions = (
+    <View style={styles.buttons}>
+      {table.gameOver ? (
+        <>
+          <Btn label={T.backHome} primary={table.stake.kind === 'friend'} onPress={onHome} />
+          {/* A friend room closes when its game starts, so "again" would start a solo game: friends regroup from the lobby */}
+          {table.stake.kind !== 'friend' && <Btn label={T.newGame} primary onPress={onNewGame} />}
+        </>
+      ) : (
+        <Btn
+          label={ready && table.stake.kind === 'friend' ? T.friend.readyWaiting : countdown !== null ? `${T.nextHand} (${countdown})` : T.nextHand}
+          disabled={ready && table.stake.kind === 'friend'}
+          primary={!ready}
+          onPress={() => {
+            setReady(true);
+            onNextHand();
+          }}
+        />
+      )}
+    </View>
+  );
   return (
-    <View style={[styles.backdrop, edges]}>
+    <View accessibilityViewIsModal={!hidden} accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} style={[styles.backdrop, edges]}>
       <View style={[styles.panel, compact && styles.compact]}>
-        <View style={styles.heading}>
-          <View style={styles.summary}>
-            <Text accessibilityRole="header" style={styles.title}>{table.gameOver ? T.gameResult : T.handResult}</Text>
-            <Text style={styles.subtitle}>
-              {T.hand(table.handIndex, table.handsPerGame)} · {result.reason === 'threeWon' ? T.allButOneWon(table.view.ruleSet.seats.length) : T.wallExhausted}
-            </Text>
-          </View>
-          {chatButton}
-        </View>
+        {!flow && heading}
         <ScrollView style={styles.scroll} contentContainerStyle={{ gap: 10 }}>
+          {flow && heading}
           {(rank || (table.stake.multiplier > 0 && handCoins !== null)) && (
             <View style={[styles.rewards, compact && styles.wideRewards]}>
               {table.stake.multiplier > 0 && handCoins !== null && (
@@ -90,23 +118,23 @@ export function ResultPanel({ chatButton, table, result, countdown, handCoins, g
             </View>
           )}
           <View style={styles.scores}>
-            <View style={styles.scoreRow}>
+            {!flow && <View style={styles.scoreRow}>
               <Text style={[styles.cell, styles.columnHead]}>{T.scores}</Text>
               <Text style={[styles.num, styles.columnHead]}>{T.scoreColumns.hand}</Text>
               <Text style={[styles.total, styles.columnHead]}>{T.scoreColumns.total}</Text>
-            </View>
+            </View>}
             {/* Empty seats at two- and three-player tables have nothing to show */}
             {scoreRows(table.seats, table.view.seat, result.deltas, table.totals).map(({ player: s, delta, total }) => {
               return (
-                <View key={s.seat} style={[styles.scoreRow, s.seat === table.view.seat && styles.mine]}>
-                  <Text style={styles.cell}>
+                <View key={s.seat} accessible style={[styles.scoreRow, flow && styles.stacked, s.seat === table.view.seat && styles.mine]}>
+                  <Text style={flow ? styles.fullCell : styles.cell}>
                     {s.avatar} {s.name}
                     {s.seat === table.view.seat ? T.me : ''} {tag(s.seat)}
                   </Text>
-                  <Text style={[styles.num, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>
-                    {delta > 0 ? `+${delta}` : delta}
+                  <Text style={[flow ? styles.fullCell : styles.num, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>
+                    {flow && T.scoreColumns.hand + T.colon}{delta > 0 ? `+${delta}` : delta}
                   </Text>
-                  <Text style={styles.total}>{total}</Text>
+                  <Text style={flow ? styles.fullCell : styles.total}>{flow && T.scoreColumns.total + T.colon}{total}</Text>
                 </View>
               );
             })}
@@ -146,26 +174,9 @@ export function ResultPanel({ chatButton, table, result, countdown, handCoins, g
               </Text>
             ))}
           <DealCheck deal={table.deal} committedAt={committedAt} />
+          {flow && actions}
         </ScrollView>
-        <View style={styles.buttons}>
-          {table.gameOver ? (
-            <>
-              <Btn label={T.backHome} primary={table.stake.kind === 'friend'} onPress={onHome} />
-              {/* A friend room closes when its game starts, so "again" would start a solo game: friends regroup from the lobby */}
-              {table.stake.kind !== 'friend' && <Btn label={T.newGame} primary onPress={onNewGame} />}
-            </>
-          ) : (
-            <Btn
-              label={ready && table.stake.kind === 'friend' ? T.friend.readyWaiting : countdown !== null ? `${T.nextHand} (${countdown})` : T.nextHand}
-              disabled={ready && table.stake.kind === 'friend'}
-              primary={!ready}
-              onPress={() => {
-                setReady(true);
-                onNextHand();
-              }}
-            />
-          )}
-        </View>
+        {!flow && actions}
       </View>
     </View>
   );
@@ -255,6 +266,8 @@ const styles = StyleSheet.create({
   details: { color: colors.muted, fontSize: 13 },
   scores: { gap: 1 },
   mine: { backgroundColor: '#ffedb8', borderRadius: 9 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4, paddingVertical: 8 },
+  fullCell: { color: colors.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
   scoreRow: { paddingHorizontal: 6, minHeight: 32, flexDirection: 'row', alignItems: 'center' },
   cell: { flex: 1, color: colors.body },
   num: { width: 70, textAlign: 'right', fontWeight: '800', fontVariant: ['tabular-nums'], color: colors.body },

@@ -41,7 +41,7 @@ export function FriendRoomEntrySheet({ maxHands, actions, onClose }: { maxHands:
         <>
           <Text style={formStyles.label}>{T.friend.joinTitle}</Text>
           <TextInput
-            style={[formStyles.input, styles.code]}
+            style={[formStyles.input, styles.code]} maxFontSizeMultiplier={1.5}
             value={code}
             onChangeText={setCode}
             keyboardType="number-pad"
@@ -70,8 +70,8 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
     setShareNote(outcome === 'copied' ? T.friend.copied : outcome === 'failed' ? T.friend.shareFailed : null);
   };
   const seats = Array.from({ length: room.maxPlayers }, (_, i) => room.members[i] ?? null);
-  const { height, width } = useWindowDimensions();
-  const compact = height < 430 && width >= 480;
+  const { height, width, fontScale } = useWindowDimensions();
+  const compact = height < 430 && width >= 480 && fontScale < 1.35;
   const start = (
     <View style={[styles.buttons, compact && styles.inline]}>
       {isHost && room.members.length < 2 ? (
@@ -94,7 +94,7 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
       headerAction={<Btn label={T.friend.leave} onPress={actions.leave} />}>
       <View style={[styles.codeBox, compact && styles.inline]}>
         <Text style={styles.codeLabel}>{T.friend.roomNumber}</Text>
-        <Text style={styles.codeBig} selectable>
+        <Text style={styles.codeBig} selectable accessibilityLabel={room.code.split('').join(' ')} adjustsFontSizeToFit numberOfLines={1}>
           {room.code}
         </Text>
         {!compact && <Text style={styles.shareHint}>{T.friend.shareHint}</Text>}
@@ -108,8 +108,8 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
       <View style={styles.members}>
         {seats.map((m, i) => (
           <View key={i} style={[styles.member, compact && styles.smallMember, !m && styles.empty]}>
-            {m ? <Text style={styles.avatar}>{m.avatar}</Text> : <UserRoundPlus size={24} color="#648075" />}
-            <Text style={styles.name} numberOfLines={1}>
+            {m ? <Text allowFontScaling={false} style={styles.avatar}>{m.avatar}</Text> : <UserRoundPlus size={24} color="#648075" />}
+            <Text style={styles.name}>
               {m ? m.name : T.friend.openSeat}
             </Text>
             {m && (m.isHost || m.playerId === myId || !m.online) && (
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   smallMember: { flexBasis: '21%', padding: 4 },
   empty: { backgroundColor: colors.soft, borderWidth: 1, borderStyle: 'dashed', borderColor: '#abbdb2' },
   avatar: { fontSize: 24 },
-  name: { fontWeight: '800', color: '#244537', fontSize: 14, maxWidth: '100%' },
+  name: { textAlign: 'center', fontWeight: '800', color: '#244537', fontSize: 14, maxWidth: '100%' },
   tag: { fontSize: 12, color: '#39604d', textAlign: 'center' },
   buttons: { gap: 8 },
   inline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },

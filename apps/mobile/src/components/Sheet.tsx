@@ -18,25 +18,37 @@ export function Sheet({ title, onClose, children, width = 520, headerAction, too
   contentKey?: string;
   footer?: ReactNode;
 }) {
-  const { height, width: windowWidth } = useWindowDimensions();
+  const { height, width: windowWidth, fontScale } = useWindowDimensions();
   const compact = height < 430 || windowWidth < 360;
   const edges = useOverlayEdges(compact ? space.small : space.group);
+  const available = height - Number(edges.paddingTop) - Number(edges.paddingBottom);
+  const flow = fontScale >= 1.35 || available < 240;
   useBackPress(() => {
     onClose?.();
     return !!onClose;
   });
+  const heading = (
+    <>
+      <View style={[styles.header, flow && !!headerAction && styles.stacked]}>
+        <Text accessibilityRole="header" style={[styles.title, flow && !!headerAction && styles.fullTitle]}>{title}</Text>
+        {headerAction}
+        {onClose && <Btn icon={X} iconOnly label={T.close} onPress={onClose} />}
+      </View>
+      {toolbar && <View style={styles.toolbar}>{toolbar}</View>}
+    </>
+  );
+  const actions = footer && <View style={styles.footer}>{footer}</View>;
   return (
-    <View accessibilityViewIsModal style={[styles.backdrop, edges]}>
+    <View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[styles.backdrop, edges]}>
       <View style={[styles.frame, { maxWidth: width }, !!toolbar && styles.tabbed]}>
         <View style={[styles.panel, compact && styles.compact]}>
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-            {headerAction}
-            {onClose && <Btn icon={X} iconOnly label={T.close} onPress={onClose} />}
-          </View>
-          {toolbar && <View style={styles.toolbar}>{toolbar}</View>}
-          <ScrollView key={contentKey} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-          {footer && <View style={styles.footer}>{footer}</View>}
+          {!flow && heading}
+          <ScrollView key={contentKey} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {flow && heading}
+            <View style={styles.body}>{children}</View>
+            {flow && actions}
+          </ScrollView>
+          {!flow && actions}
         </View>
       </View>
     </View>
@@ -78,6 +90,8 @@ const styles = StyleSheet.create({
   tabbed: { height: '100%', maxHeight: 480 },
   panel: { backgroundColor: colors.paper, borderRadius: size.panelRadius, width: '100%', maxHeight: '100%', paddingHorizontal: space.panel, paddingVertical: space.group },
   compact: { paddingHorizontal: space.group, paddingVertical: space.row },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: space.row },
+  fullTitle: { flex: 0, flexBasis: 'auto' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40, paddingBottom: 8, borderBottomWidth: 1, borderColor: colors.line },
   toolbar: { paddingTop: 10 },
   title: { flex: 1, marginRight: 8, ...typography.title, color: colors.ink },

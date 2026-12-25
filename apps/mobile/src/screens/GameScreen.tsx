@@ -4,7 +4,7 @@ import { chooseAction, chooseDiscard, chooseSwap } from '@mahjong/ai-play';
 import { suitOf, type Action, type GameEvent, type HandView, type Seat, type Suit, type Tile as TileKind } from '@mahjong/engine';
 import type { DistributiveOmit, TableSnapshot } from '@mahjong/protocol';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCueSounds } from '../audio/cues';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -61,7 +61,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   // Big screens (desktop browsers, tablets) get the phone layout scaled up as a whole, so tiles,
   // seats, buttons and text keep their proportions instead of shrinking into the corners.
   // Portrait phones get their own layout: side players shrink to narrow cards and the hand takes the full width.
-  const portrait = window.height > window.width;
+  const portrait = safeHeight > safeWidth;
   const design = portrait ? PORTRAIT_DESIGN : LANDSCAPE_DESIGN;
   const scale = Math.max(1, Math.min(safeWidth / design.width, safeHeight / design.height));
   const width = safeWidth / scale;
@@ -127,7 +127,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   // Portrait keeps 托管 and chat on the top bar; the rest drop down from ⋯.
   const [moreOpen, setMoreOpen] = useState(false);
   // Small landscape phones (e.g. 568 wide) can't fit six menu buttons beside the opposite seat either.
-  const compactMenu = portrait || width < COMPACT_MENU_WIDTH;
+  const compactMenu = portrait || width / window.fontScale < COMPACT_MENU_WIDTH;
   const auto = useAutoSettings();
   useVoiceCallouts(game.events, table.seats, view.seat, { callouts: settings.voice, tiles: settings.announceTiles });
   useAiVoice(game.chat, table.seats, settings.aiVoice);
@@ -328,9 +328,12 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
     </>
   );
 
+  const overlay = chatOpen || confirmLeave || trackerOpen || autoOpen || moreOpen;
+  const hideTable = overlay || !!(view.phase === 'ended' && view.result);
   return (
     <Felt>
-      <View style={[styles.stage, { width, height, transform: [{ scale }] }]}>
+      <View accessibilityElementsHidden={hideTable} importantForAccessibility={hideTable ? 'no-hide-descendants' : 'auto'}
+        style={[styles.stage, { width, height, transform: [{ scale }] }]}>
       {lesson?.coach}
       {/* Lessons have their own header, with no live-game controls. */}
       {!(lesson && portrait) && (
@@ -338,9 +341,9 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           {!lesson && (
             <View style={styles.menu}>
               {!compactMenu && leaveButton()}
-              <Btn label={T.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
+              <Btn label={T.autoPlay} selected={table.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
               {view.phase !== 'ended' && chatButton}
-              {compactMenu ? <Btn icon={Ellipsis} iconOnly label={T.moreActions} primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
+              {compactMenu ? <Btn icon={Ellipsis} iconOnly label={T.moreActions} expanded={moreOpen} primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
             </View>
           )}
           {!portrait && (
@@ -501,8 +504,10 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
         </PopIn>
       ))}
 
+      </View>
+
       {view.phase === 'ended' && view.result && (
-        <ResultPanel
+        <ResultPanel hidden={overlay}
           chatButton={chatButton}
           table={table}
           result={view.result}
@@ -520,7 +525,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       )}
 
       {chatOpen && (
-        <View style={styles.chatLayer}>
+        <View style={styles.chatLayer} accessibilityViewIsModal onAccessibilityEscape={() => showChat(false)}>
           <ChatPanel
             chat={chat}
             catalog={game.catalog}
@@ -542,12 +547,13 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       {trackerOpen && <TileTracker view={view} onClose={() => setTrackerOpen(false)} />}
       {autoOpen && <AutoMenu auto={auto} onClose={() => setAutoOpen(false)} />}
       {moreOpen && (
-        <Pressable style={styles.autoBackdrop} accessibilityLabel={T.close} onPress={closeMore} accessibilityRole="button">
-          <View style={[styles.autoMenu, styles.moreMenu]}>
+        <View style={styles.autoBackdrop} accessibilityViewIsModal onAccessibilityEscape={closeMore}>
+          <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={T.close} onPress={closeMore} accessibilityRole="button" />
+          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={[styles.autoMenu, styles.moreMenu]}>
             {menuExtras(closeMore)}
             {leaveButton(closeMore)}
-          </View>
-        </Pressable>
+          </ScrollView>
+        </View>
       )}
 
       {confirmLeave && (
@@ -559,7 +565,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           }}
         />
       )}
-      </View>
     </Felt>
   );
 }
@@ -583,17 +588,18 @@ function AutoMenu({ auto, onClose }: { auto: AutoSettings; onClose(): void }) {
   const row = (key: keyof AutoSettings, label: string) => (
     <View style={styles.autoRow}>
       <Switch {...switchColors} accessibilityLabel={label} value={auto[key]} onValueChange={(v) => updateAutoSettings({ [key]: v })} />
-      <Text style={styles.autoLabel}>{label}</Text>
+      <Text accessible={false} importantForAccessibility="no" style={styles.autoLabel}>{label}</Text>
     </View>
   );
   return (
-    <Pressable style={styles.autoBackdrop} accessibilityLabel={T.close} onPress={onClose} accessibilityRole="button">
-      <Pressable style={styles.autoMenu} onPress={() => undefined}>
+    <View style={styles.autoBackdrop} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+      <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={T.close} onPress={onClose} accessibilityRole="button" />
+      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.autoMenu}>
         {row('win', T.autoWin)}
         {row('noClaims', T.autoNoClaims)}
         {row('tsumogiri', T.autoTsumogiri)}
-      </Pressable>
-    </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -770,7 +776,7 @@ const styles = StyleSheet.create({
   ponds: { alignItems: 'center', gap: 4 },
   centerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bottom: { gap: 4 },
-  autoBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: 54, paddingLeft: 12 },
+  autoBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: 54, paddingHorizontal: 12 },
   autoMenu: { alignSelf: 'flex-start', backgroundColor: 'rgba(10,40,26,0.95)', borderRadius: 14, padding: 12, gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
   autoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   autoLabel: { color: colors.subtle, fontSize: 14, fontWeight: '700', flexShrink: 1 },

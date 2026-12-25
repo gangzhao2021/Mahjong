@@ -32,6 +32,7 @@ function TileView({ tile, width, back, dimmed, highlighted, rotated, style }: Ti
   return (
     <View
       style={[styles.tile, styles.face, box, highlighted && styles.highlighted, dimmed && styles.dimmed, style]}
+      accessible
       accessibilityLabel={`${RANK_NAMES[rankOf(tile) - 1]} ${SUIT_NAMES[suit]}`}
     >
       <View style={rotated ? { transform: [{ rotate: rotated === 'ccw' ? '-90deg' : '90deg' }] } : null}>

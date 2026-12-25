@@ -2,7 +2,8 @@
 import { colors, size, typography, screenInsets } from '../theme';
 import { BookOpen, ChevronLeft, Search, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useViewport } from '../components/useViewport';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Choices } from '../components/Choices';
 import { Felt } from '../components/Felt';
@@ -25,8 +26,8 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
     top();
   };
 
-  const { width, height } = useWindowDimensions();
-  const compact = height < 430 && width >= 480;
+  const { width, height, large, short } = useViewport();
+  const compact = !large && height < 430 && width >= 480;
   const searchBar = (
     <View style={styles.search}>
       <Search size={18} color={colors.body} />
@@ -39,8 +40,8 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
       )}
     </View>
   );
-  return (
-    <Felt style={screenInsets(width, height)}>
+  const header = (
+    <>
       <View style={styles.header}>
         <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
         <Text accessibilityRole="header" style={styles.title}>{T.rulesPage.pageTitle}</Text>
@@ -51,7 +52,13 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
         <Choices<boolean> options={[false, true]} value={patterns}
           label={(v) => v ? T.patternTab : T.guideTab} onChange={(v) => { setPatterns(v); top(); }} />
       )}
-      <ScrollView ref={list} keyboardDismissMode="on-drag" contentContainerStyle={styles.body}>
+    </>
+  );
+  return (
+    <Felt style={screenInsets(width, height)}>
+      {!short && header}
+      <ScrollView ref={list} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        {short && header}
         {!rules.length && !examples.length && <Text style={styles.empty}>{T.noRule}</Text>}
         {!!rules.length && (
           <View style={styles.heading}>

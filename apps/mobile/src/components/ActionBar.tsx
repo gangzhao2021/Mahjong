@@ -256,13 +256,15 @@ interface BtnProps {
   onPress(): void;
   disabled?: boolean;
   primary?: boolean;
+  expanded?: boolean;
+  selected?: boolean;
   danger?: boolean;
   big?: boolean;
   /** Purple, like the 杠 claim button. */
   kong?: boolean;
 }
 
-export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, primary, danger, big, kong }: BtnProps) {
+export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, primary, expanded, selected, danger, big, kong }: BtnProps) {
   const ink = disabled ? colors.disabledInk : danger || kong || (iconOnly && !primary) ? colors.light : colors.ink;
   return (
     <Pressable
@@ -271,7 +273,7 @@ export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, prim
         onPress();
       }}
       disabled={disabled}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!disabled, expanded, selected }}
       accessibilityLabel={label}
       accessibilityRole="button"
       style={({ pressed }) => [

@@ -2,7 +2,7 @@ import { colors } from './src/theme';
 import type { AccountSummary, GameOptions, ServerInfo } from '@mahjong/protocol';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn } from './src/components/ActionBar';
 import { Felt } from './src/components/Felt';
@@ -183,12 +183,14 @@ function Main() {
     screen = <ConsentScreen onAgree={() => setConsented(true)} onOpenTutorial={() => setTutorialOpen(true)} global={info?.region !== 'china'} />;
   } else if (!info || token === undefined || consented === undefined || (token && !game.account)) {
     screen = (
-      <Felt style={styles.splash}>
-        <TileFan width={48} />
-        <Text style={styles.splashTitle}>{T.brand}</Text>
-        <ActivityIndicator color={colors.highlight} />
-        <Text accessibilityLiveRegion="polite" style={styles.splashText}>{offline ? T.offline : T.connecting}</Text>
-        {consented && offline && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
+      <Felt>
+        <ScrollView contentContainerStyle={styles.splash}>
+          <TileFan width={48} />
+          <Text style={styles.splashTitle}>{T.brand}</Text>
+          <ActivityIndicator color={colors.highlight} />
+          <Text accessibilityLiveRegion="polite" style={styles.splashText}>{offline ? T.offline : T.connecting}</Text>
+          {consented && offline && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
+        </ScrollView>
       </Felt>
     );
   } else if (!token) {
@@ -223,24 +225,30 @@ function Main() {
 
   const reconnecting = !!token && !!game.account && game.status !== 'online' && !tutorialOpen;
   const toast = errorToast ?? chatToast ?? startToast ?? friendToast ?? noticeToast ?? breakToast ?? rewardToast ?? (game.leftReason ? T.startRejected[game.leftReason] : null);
+  const pending = !!game.pendingResult && !game.table;
+  const covered = pending || !!(info && token && game.account && accountOpen && !game.table);
   return (
     <View style={styles.root}>
       <StatusBar hidden />
-      {screen}
+      <View style={styles.root} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+        {screen}
+      </View>
       {info && token && game.account && accountOpen && !game.table && (
-        <AccountScreen
-          initialTab={accountOpen}
-          info={info}
-          token={token}
-          account={game.account}
-          onAccount={setAccount}
-          onBanter={(level) => {
-            game.setBanter(level);
-            setAccount({ ...game.account!, banterLevel: level });
-          }}
-          onLogout={logout}
-          onClose={() => setAccountOpen(false)}
-        />
+        <View style={StyleSheet.absoluteFill} accessibilityElementsHidden={pending} importantForAccessibility={pending ? 'no-hide-descendants' : 'auto'}>
+          <AccountScreen
+            initialTab={accountOpen}
+            info={info}
+            token={token}
+            account={game.account}
+            onAccount={setAccount}
+            onBanter={(level) => {
+              game.setBanter(level);
+              setAccount({ ...game.account!, banterLevel: level });
+            }}
+            onLogout={logout}
+            onClose={() => setAccountOpen(false)}
+          />
+        </View>
       )}
       {game.pendingResult && !game.table && (
         <Sheet title={T.gameResult} width={400}>
@@ -250,14 +258,16 @@ function Main() {
         </Sheet>
       )}
       {(toast || reconnecting) && (
-        <View pointerEvents="none" style={[styles.toast, { top: TOAST_TOP + insets.top }]}>
-          {reconnecting && (
-            <View style={styles.connection}>
-              <ActivityIndicator color={colors.highlight} />
-              <Text accessibilityLiveRegion="polite" style={styles.toastText}>{T.reconnecting}</Text>
-            </View>
-          )}
-          {toast && <Text accessibilityLiveRegion="polite" style={styles.toastText}>{toast}</Text>}
+        <View pointerEvents="none" style={{ position: 'absolute', top: TOAST_TOP + insets.top, left: insets.left, right: insets.right }}>
+          <View style={styles.toast}>
+            {reconnecting && (
+              <View style={styles.connection}>
+                <ActivityIndicator color={colors.highlight} />
+                <Text accessibilityLiveRegion="polite" style={styles.toastText}>{T.reconnecting}</Text>
+              </View>
+            )}
+            {toast && <Text accessibilityLiveRegion="polite" style={styles.toastText}>{toast}</Text>}
+          </View>
         </View>
       )}
     </View>
@@ -266,12 +276,11 @@ function Main() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.felt },
-  splash: { alignItems: 'center', justifyContent: 'center', gap: 12 },
+  splash: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   splashTitle: { fontSize: 30, fontWeight: '900', color: colors.light },
   splashText: { color: '#d7efdc', textAlign: 'center', paddingHorizontal: 16 },
   big: { fontSize: 22, fontWeight: '800', color: colors.ink },
   toast: {
-    position: 'absolute',
     alignSelf: 'center',
     gap: 6, alignItems: 'center', backgroundColor: 'rgba(10,32,26,0.96)',
     paddingHorizontal: 14,

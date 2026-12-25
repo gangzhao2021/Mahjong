@@ -5,6 +5,7 @@ import type { BanterLevel, ChatCatalog, ChatEntry, SeatInfo, StickerId } from '@
 import { Ellipsis, MessageCircle, Send, Smile, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { LocalChatEntry } from '../net/useGame';
+import { useViewport } from './useViewport';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { getLocale, T } from '../strings';
 import { bubbleLayout } from './bubbleLayout';
@@ -132,9 +133,9 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
   const edges = useOverlayEdges(PANEL_PADDING);
   const keyboard = useKeyboardHeight();
   const window = useWindowDimensions();
-  const available = window.height - keyboard;
-  const cramped = available < CRAMPED_HEIGHT;
-  const compact = available < 430;
+  const { height: available, large, short } = useViewport(keyboard);
+  const cramped = available < CRAMPED_HEIGHT || (short && keyboard > 0);
+  const compact = available < 430 || large;
   const list = useRef<FlatList<ChatEntry>>(null);
   const nameOf = (seat: Seat) => seats[seat]?.name ?? '';
 
@@ -240,13 +241,13 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
       {!cramped && (
         <>
           {!compact && recipients}
-          <View style={styles.toolbar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={styles.toolbar}>
             {catalog && (['stickers', 'phrases'] as const).map((key) => {
               const Icon = key === 'stickers' ? Smile : MessageCircle;
               return (
                 <Pressable key={key} onPress={() => setTools(tools === key ? null : key)}
                   accessibilityRole="button" accessibilityState={{ expanded: tools === key }}
-                  style={[styles.tool, tools === key && styles.chipOn]}>
+                  style={[styles.tool, large && styles.wideTool, tools === key && styles.chipOn]}>
                   <Icon size={16} color={tools === key ? colors.light : colors.ink} />
                   <Text style={[styles.chipText, tools === key && styles.activeText]}>{key === 'stickers' ? T.stickers : T.quickPhrases}</Text>
                 </Pressable>
@@ -254,11 +255,11 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
             })}
             {compact && (
               <Pressable accessibilityRole="button" accessibilityLabel={`${T.banter} · ${T.banterLevels[banter]}`}
-                style={styles.tool} onPress={() => onBanter(banter === 'mild' ? 'spicy' : banter === 'spicy' ? 'quiet' : 'mild')}>
+                style={[styles.tool, large && styles.wideTool]} onPress={() => onBanter(banter === 'mild' ? 'spicy' : banter === 'spicy' ? 'quiet' : 'mild')}>
                 <Text style={styles.chipText}>{T.banterLevels[banter]}</Text>
               </Pressable>
             )}
-          </View>
+          </ScrollView>
           {tools && (
             <>
               {target !== 'table' && <Text style={styles.notice}>{T.tableOnly}</Text>}
@@ -358,7 +359,8 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.selected },
   activeText: { color: colors.light },
   chipText: { fontSize: 13, color: colors.ink, fontWeight: '700' },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toolbar: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wideTool: { flex: 0, flexBasis: 'auto', paddingHorizontal: 10 },
   tool: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 36, borderRadius: 12, backgroundColor: '#f3efe3' },
   notice: { color: '#624d24', fontSize: 12 },
   sticker: { padding: 6 },

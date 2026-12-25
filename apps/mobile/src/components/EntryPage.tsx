@@ -22,10 +22,10 @@ export function EntryPage({ children, footer }: { children: ReactNode; footer?: 
 }
 
 export function EntryTitle({ title, subtitle }: { title: string; subtitle?: string }) {
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
   return (
     <View style={styles.heading}>
-      <TileFan width={height < 420 ? 22 : 27} />
+      {fontScale < 1.35 && <TileFan width={height < 420 ? 22 : 27} />}
       <View style={styles.copy}>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
         {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
