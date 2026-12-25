@@ -1,7 +1,9 @@
 /** 成就: milestones that unlock by playing and pay themselves, plus the login reward schedule (also automatic). */
 import type { AccountSummary, AchievementsStatus } from '@mahjong/protocol';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Check, LockKeyhole, Trophy } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { LoadFeedback } from '../components/LoadFeedback';
 import { Btn } from '../components/ActionBar';
 import { Sheet } from '../components/Sheet';
 import { api } from '../net/api';
@@ -10,9 +12,13 @@ import { formatDate, T } from '../strings';
 export function AchievementsSheet({ token, account, onAccount, onClose }: { token: string; account: AccountSummary; onAccount(a: AccountSummary): void; onClose(): void }) {
   const [status, setStatus] = useState<AchievementsStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api.achievements(token).then(setStatus, () => undefined);
-  }, [token]);
+    let live = true;
+    api.achievements(token).then((data) => live && setStatus(data), () => live && setFailed(true));
+    return () => { live = false; };
+  }, [token, attempt]);
 
   // Earned achievements are paid automatically; this only covers one that somehow wasn't.
   const claim = async (id: string) => {
@@ -29,19 +35,31 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
   };
 
   const r = account.reward;
+  const count = status?.achievements.filter((a) => a.unlockedAt !== null).length ?? 0;
+  const total = status?.achievements.length ?? 0;
   return (
     <Sheet title={T.achievements.title} onClose={onClose} width={560}>
       {!status ? (
-        <ActivityIndicator />
+        <LoadFeedback failed={failed} onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
       ) : (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        <>
+          <View style={styles.summary}>
+            <View style={styles.heading}>
+              <Trophy color="#ffdc75" size={21} />
+              <Text style={styles.label}>{T.unlocked}</Text>
+              <Text style={styles.count}>{count} / {total}</Text>
+            </View>
+            <View style={styles.track}>
+              <View style={[styles.progress, { width: `${total ? count / total * 100 : 0}%` }]} />
+            </View>
+          </View>
           <Text style={styles.intro}>{T.achievements.intro}</Text>
           <Text style={styles.section}>{T.achievements.loginTitle}</Text>
           <View style={styles.days}>
             {r.cycle.map((amount, i) => (
               <View key={i} style={[styles.day, i === r.dayIndex && styles.dayNext, i < r.dayIndex && styles.dayDone]}>
                 <Text style={styles.dayLabel}>{T.rewardDay(i + 1)}</Text>
-                <Text style={styles.dayAmount}>🪙 {amount.toLocaleString()}</Text>
+                <Text style={styles.dayAmount}>{amount.toLocaleString()}</Text>
               </View>
             ))}
           </View>
@@ -50,42 +68,52 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
             const earned = a.unlockedAt !== null;
             return (
               <View key={a.id} style={[styles.row, !earned && styles.locked]}>
-                <Text style={styles.icon}>{earned ? '🏆' : '🔒'}</Text>
+                <View style={[styles.icon, earned && styles.gold]}>
+                  {earned ? <Trophy color="#784d09" size={18} /> : <LockKeyhole color="#566761" size={16} />}
+                </View>
                 <View style={styles.text}>
                   <Text style={styles.name}>{T.achievements.names[a.id]}</Text>
                   <Text style={styles.detail}>
-                    {earned ? formatDate(a.unlockedAt!) : T.achievements.locked} · 🪙 {a.reward}
+                    {a.unlockedAt !== null ? formatDate(a.unlockedAt) : T.achievements.locked} · 🪙 {a.reward.toLocaleString()}
                   </Text>
                 </View>
                 {earned && a.claimed ? (
-                  <Text style={styles.paid}>✓ {T.achievements.paid}</Text>
+                  <View style={styles.heading}>
+                    <Check size={15} color="#22614a" />
+                    <Text style={styles.paid}>{T.achievements.paid}</Text>
+                  </View>
                 ) : earned ? (
                   <Btn label={T.achievements.claim(a.reward)} primary disabled={busy} onPress={() => claim(a.id)} />
                 ) : null}
               </View>
             );
           })}
-        </ScrollView>
+        </>
       )}
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0 },
-  body: { gap: 6 },
+  summary: { backgroundColor: '#123e32', borderRadius: 14, padding: 13, gap: 10 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  label: { flex: 1, color: '#fff8e1', fontWeight: '800', marginLeft: 4 },
+  count: { color: '#ffe082', fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  track: { height: 6, backgroundColor: '#416b5b', borderRadius: 3 },
+  progress: { height: 6, backgroundColor: '#ffd45f', borderRadius: 3 },
   intro: { fontSize: 12, color: '#6d4c41' },
   section: { fontWeight: '900', color: '#4e342e', marginTop: 4 },
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  day: { padding: 6, borderRadius: 10, backgroundColor: '#eceff1', alignItems: 'center', minWidth: 64 },
+  day: { flexGrow: 1, flexBasis: 46, gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: '#eceff1', alignItems: 'center' },
   dayNext: { backgroundColor: '#ffe082' },
-  dayDone: { opacity: 0.5 },
+  dayDone: { backgroundColor: '#dcefe4' },
   dayLabel: { fontSize: 11, color: '#455a64' },
   dayAmount: { fontWeight: '800', color: '#3e2723', fontSize: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff3e0', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
-  locked: { opacity: 0.55 },
-  icon: { fontSize: 20 },
-  text: { flex: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, backgroundColor: '#fff1cd', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
+  locked: { backgroundColor: '#eeefe9' },
+  icon: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#dde4de', alignItems: 'center', justifyContent: 'center' },
+  gold: { backgroundColor: '#ffdc75' },
+  text: { flexGrow: 1, flexBasis: 105, gap: 3 },
   name: { fontWeight: '800', color: '#3e2723' },
   detail: { fontSize: 12, color: '#6d4c41' },
   paid: { color: '#2e7d32', fontWeight: '800' },

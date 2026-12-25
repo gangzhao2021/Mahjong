@@ -1,8 +1,10 @@
 /** Stats, recent hands, and a move-by-move replay of any of them with every hand face up. */
 import { apply, createHand, rankOf, suitOf, verifyDeal, type Action, type HandState, type Seat, type Tile as TileKind } from '@mahjong/engine';
 import type { CharacterRelation, HandHistoryEntry, HandReplay, PlayerStats } from '@mahjong/protocol';
+import { ChevronLeft, ChevronRight, History, Pause, Play, SkipBack, SkipForward, Users } from 'lucide-react-native';
+import { LoadFeedback } from '../components/LoadFeedback';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { Melds } from '../components/TableParts';
@@ -14,6 +16,10 @@ import { formatDateTime, getLocale, RANK_NAMES, SUIT_NAMES, T } from '../strings
 export function HistoryScreen({ token, onClose }: { token: string; onClose(): void }) {
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [hands, setHands] = useState<HandHistoryEntry[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [showPlayers, setShowPlayers] = useState(false);
+  const [opening, setOpening] = useState<HandHistoryEntry | null>(null);
+  const [retryHand, setRetryHand] = useState<HandHistoryEntry | null>(null);
   const [failed, setFailed] = useState(false);
   const [replay, setReplay] = useState<HandReplay | null>(null);
   const [relations, setRelations] = useState<CharacterRelation[]>([]);
@@ -31,24 +37,25 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
     return () => {
       live = false;
     };
-  }, [token]);
+  }, [token, attempt]);
 
   if (replay) return <ReplayView replay={replay} onClose={() => setReplay(null)} />;
 
   const open = (h: HandHistoryEntry) => {
-    api.replay(token, h.gameId, h.handIndex).then(setReplay, () => setFailed(true));
+    setRetryHand(null);
+    setOpening(h);
+    api.replay(token, h.gameId, h.handIndex).then(setReplay, () => setRetryHand(h)).finally(() => setOpening(null));
   };
   const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '—');
 
   return (
     <Felt style={styles.root}>
       <View style={styles.header}>
-        <Btn label={`‹ ${T.record.back}`} onPress={onClose} />
+        <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
         <Text style={styles.title}>{T.record.title}</Text>
       </View>
-      {failed && <Text style={styles.error}>{T.record.loadFailed}</Text>}
       {!stats || !hands ? (
-        !failed && <ActivityIndicator color="#ffe082" style={{ marginTop: 40 }} />
+        <LoadFeedback dark failed={failed} onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
       ) : (
         <ScrollView contentContainerStyle={styles.body}>
           <View style={styles.stats}>
@@ -59,30 +66,37 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
             <Stat label={T.record.dealInRate} value={pct(stats.dealIns, stats.handsPlayed)} />
             <Stat label={T.record.bestFan} value={stats.bestFan === null ? '—' : T.fan(stats.bestFan)} />
           </View>
-          {relations.length > 0 && (
-            <>
-              <Text style={styles.section}>
-                {T.record.regulars}
-                <Text style={styles.sectionHint}>{`  ${T.record.regularsHint}`}</Text>
-              </Text>
-              <View style={styles.regulars}>
-                {relations.map((r) => (
-                  <Regular key={r.characterId} r={r} />
-                ))}
-              </View>
-            </>
-          )}
-          <Text style={styles.section}>{hands.length ? T.record.recent : T.record.empty}</Text>
-          {hands.map((h) => {
+          <View style={styles.tabs}>
+            <Text style={styles.section}>{showPlayers ? T.record.regularsHint : hands.length ? T.record.recent : T.record.hands}</Text>
+            {relations.length > 0 && (
+              <Btn icon={showPlayers ? History : Users} label={showPlayers ? T.record.entry : T.record.regulars}
+                onPress={() => setShowPlayers(!showPlayers)} />
+            )}
+          </View>
+          {showPlayers ? (
+            <View style={styles.regulars}>
+              {relations.map((r) => (
+                <Regular key={r.characterId} r={r} />
+              ))}
+            </View>
+          ) : !hands.length ? (
+            <Text style={styles.empty}>{T.record.empty}</Text>
+          ) : hands.map((h) => {
             const delta = h.deltas[h.mySeat];
             return (
-              <Pressable key={`${h.gameId}-${h.handIndex}`} onPress={() => open(h)} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button">
-                <Text style={styles.when}>{formatDateTime(h.endedAt)}</Text>
-                <Text style={styles.hand}>{T.record.handOf(h.handIndex)}</Text>
-                <Text style={styles.outcome}>{h.myWin ? T.record.won(h.myWin.fan, h.myWin.selfDraw) : h.reason === 'wallExhausted' ? T.wallExhausted : ''}</Text>
-                <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{delta > 0 ? `+${delta}` : delta}</Text>
-                <Text style={styles.arrow}>›</Text>
-              </Pressable>
+              <View key={`${h.gameId}-${h.handIndex}`}>
+                <Pressable disabled={!!opening} onPress={() => open(h)} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button">
+                  <View style={styles.summary}>
+                    <Text style={styles.hand}>
+                      {T.record.handOf(h.handIndex)} · {h.myWin ? T.record.won(h.myWin.fan, h.myWin.selfDraw) : h.reason === 'wallExhausted' ? T.wallExhausted : T.noWin}
+                    </Text>
+                    <Text style={styles.when}>{formatDateTime(h.endedAt)}</Text>
+                  </View>
+                  <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{delta > 0 ? `+${delta}` : delta}</Text>
+                  {opening === h ? <ActivityIndicator color="#ffe082" /> : <ChevronRight size={18} color="#c8e6c9" />}
+                </Pressable>
+                {retryHand === h && <LoadFeedback dark failed onRetry={() => open(h)} />}
+              </View>
             );
           })}
         </ScrollView>
@@ -160,9 +174,16 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
     return out;
   }, [replay]);
   const notes = useMemo(() => reviewHand(steps, replay.mySeat), [steps, replay.mySeat]);
+  const { width } = useWindowDimensions();
+  const narrow = width < 580;
+  const tileWidth = Math.max(16, Math.min(24, Math.floor((width - 65) / 14)));
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const last = steps.length - 1;
+  const jump = (step: number) => {
+    setPlaying(false);
+    setIndex(step);
+  };
   // Playback stops by itself at the end of the hand.
   const running = playing && index < last;
 
@@ -175,42 +196,39 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
   const { state, action } = steps[index];
   const name = (s: Seat) => replay.seats[s]?.name ?? '';
   // My seat first, then around the table in turn order.
-  const order = [0, 1, 2, 3].map((k) => ((replay.mySeat + k) % 4) as Seat);
+  const order = [0, 1, 2, 3].map((k) => ((replay.mySeat + k) % 4) as Seat).filter((seat) => replay.ruleSet.seats.includes(seat));
 
   return (
     <Felt style={styles.root}>
       <View style={styles.header}>
-        <Btn label={`‹ ${T.record.back}`} onPress={onClose} />
+        <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
         <Text style={styles.title}>{T.replay.title(replay.handIndex)}</Text>
-        <View style={styles.controls}>
-          <Btn label="⏮" onPress={() => setIndex(0)} />
-          <Btn label="◀" onPress={() => setIndex((i) => Math.max(0, i - 1))} />
-          <Btn
-            label={running ? T.replay.pause : T.replay.play}
-            primary
-            onPress={() => {
-              if (!running && index >= last) setIndex(0);
-              setPlaying(!running);
-            }}
-          />
-          <Btn label="▶" onPress={() => setIndex((i) => Math.min(last, i + 1))} />
-          <Btn label="⏭" onPress={() => setIndex(last)} />
-          <Text style={styles.stepText}>{T.replay.step(index, last)}</Text>
-        </View>
+        <Text style={styles.stepText}>{T.replay.step(index, last)}</Text>
+      </View>
+      <View style={styles.controls}>
+        <Btn icon={SkipBack} iconOnly label={T.firstStep} disabled={index === 0} onPress={() => jump(0)} />
+        <Btn icon={ChevronLeft} iconOnly label={T.prevStep} disabled={index === 0} onPress={() => jump(index - 1)} />
+        <Btn
+          icon={running ? Pause : Play} iconOnly disabled={last === 0} label={running ? T.replay.pause : T.replay.play}
+          primary
+          onPress={() => {
+            if (!running && index >= last) setIndex(0);
+            setPlaying(!running);
+          }}
+        />
+        <Btn icon={ChevronRight} iconOnly label={T.nextStep} disabled={index === last} onPress={() => jump(index + 1)} />
+        <Btn icon={SkipForward} iconOnly label={T.lastStep} disabled={index === last} onPress={() => jump(last)} />
       </View>
       <Text style={styles.moveText}>{action ? describe(action, name) : T.replay.start}</Text>
-      {replay.commitment && replay.salt && verifyDeal(replay.commitment, replay.seed, replay.salt) && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
-      <ReviewBar notes={notes} index={index} onJump={(step) => {
-        setPlaying(false);
-        setIndex(step);
-      }} />
       <ScrollView contentContainerStyle={styles.seats}>
+        {replay.commitment && replay.salt && verifyDeal(replay.commitment, replay.seed, replay.salt) && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
+        <ReviewBar notes={notes} index={index} onJump={jump} />
         {order.map((seat) => {
           const p = state.players[seat];
           const acting = action?.seat === seat;
           return (
-            <View key={seat} style={[styles.seat, acting && styles.seatActing, p.won && styles.seatWon]}>
-              <View style={styles.seatInfo}>
+            <View key={seat} style={[styles.seat, narrow && styles.stacked, acting && styles.seatActing, p.won && styles.seatWon]}>
+              <View style={!narrow && styles.seatInfo}>
                 <Text style={styles.seatName} numberOfLines={1}>
                   {name(seat)}
                   {seat === state.dealer ? ` · ${T.dealer}` : ''}
@@ -220,10 +238,10 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
                   {p.won ? ` · ${p.won.selfDraw ? T.zimo : T.hu} ${T.fan(p.won.fan)}` : ''}
                 </Text>
               </View>
-              <View style={styles.seatTiles}>
+              <View style={[styles.seatTiles, narrow && { flex: 0 }]}>
                 <View style={styles.handRow}>
                   {p.hand.map((t, i) => (
-                    <Tile key={i} tile={t} width={24} />
+                    <Tile key={i} tile={t} width={tileWidth} />
                   ))}
                   <Melds melds={p.melds} tileWidth={20} />
                 </View>
@@ -276,14 +294,15 @@ const styles = StyleSheet.create({
   root: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   title: { color: '#fff8e1', fontSize: 20, fontWeight: '900', flex: 1 },
-  error: { color: '#ffab91', fontWeight: '700' },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  empty: { textAlign: 'center', color: '#e4f4e7', padding: 24 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   body: { gap: 10, paddingBottom: 20, maxWidth: 900, width: '100%', alignSelf: 'center' },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  stat: { flexGrow: 1, flexBasis: 120, backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  stat: { flexGrow: 1, flexBasis: '30%', backgroundColor: '#123e32', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
   statValue: { color: '#ffe082', fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
   statLabel: { color: '#c8e6c9', fontSize: 12, fontWeight: '700' },
-  section: { color: '#e8f5e9', fontWeight: '800', marginTop: 6 },
-  sectionHint: { color: '#a5d6a7', fontWeight: '600', fontSize: 12 },
+  section: { flex: 1, color: '#e8f5e9', fontWeight: '800', marginTop: 6 },
   regulars: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   regular: { flexGrow: 1, flexBasis: 220, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, padding: 10 },
   regularAvatar: { fontSize: 32 },
@@ -294,15 +313,14 @@ const styles = StyleSheet.create({
   regularLine: { color: '#c8e6c9', fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 },
   pressed: { opacity: 0.7 },
-  when: { color: '#a5d6a7', fontSize: 12, width: 150 },
-  hand: { color: '#fff', fontWeight: '700', width: 70 },
-  outcome: { color: '#ffe082', fontWeight: '800', flex: 1 },
-  delta: { color: '#e0f2e9', fontWeight: '900', width: 50, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  summary: { flex: 1, gap: 4 },
+  when: { color: '#c8e6c9', fontSize: 12 },
+  hand: { color: '#fff8e1', fontWeight: '800' },
+  delta: { color: '#e0f2e9', fontWeight: '900', fontSize: 18, textAlign: 'right', fontVariant: ['tabular-nums'] },
   plus: { color: '#ffe082' },
   minus: { color: '#ff8a80' },
-  arrow: { color: '#a5d6a7', fontSize: 20 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stepText: { color: '#c8e6c9', fontVariant: ['tabular-nums'], minWidth: 60 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  stepText: { color: '#c8e6c9', fontVariant: ['tabular-nums'], textAlign: 'right' },
   fair: { color: '#a5d6a7', fontSize: 12, alignSelf: 'center' },
   moveText: { color: '#ffe082', fontSize: 16, fontWeight: '800', alignSelf: 'center' },
   seats: { gap: 8, paddingBottom: 20 },

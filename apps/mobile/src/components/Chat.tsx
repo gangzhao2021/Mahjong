@@ -328,6 +328,6 @@ const styles = StyleSheet.create({
   banterInline: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   banterInlineLabel: { color: '#5d4037', fontSize: 12 },
   banterLabel: { color: '#e8f5e9', fontSize: 14 },
-  banterRow: { flexDirection: 'row', gap: 8 },
+  banterRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   banterHint: { color: '#c8e6c9', fontSize: 12 },
 });
