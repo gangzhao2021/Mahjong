@@ -6,7 +6,7 @@ import { Ellipsis, MessageCircle, Send, Smile, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { LocalChatEntry } from '../net/useGame';
 import { useViewport } from './useViewport';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { getLocale, T } from '../strings';
 import { bubbleLayout } from './bubbleLayout';
 import { Choices } from './Choices';
@@ -14,7 +14,8 @@ import { formStyles } from './Sheet';
 import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { PopIn } from './PopIn';
-import { useKeyboardHeight } from './useKeyboardHeight';
+import { nearBottom } from './inputLayout';
+import { keyboardDismissMode, useKeyboardHeight } from './useKeyboardHeight';
 
 const PANEL_WIDTH = 380;
 const PANEL_PADDING = 10;
@@ -136,12 +137,16 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
   const { height: available, large, short } = useViewport(keyboard);
   const cramped = available < CRAMPED_HEIGHT || (short && keyboard > 0);
   const compact = available < 430 || large;
+  const inline = available < (large ? 166 : 132);
+  const follow = useRef(true);
+  const lastOffset = useRef(0);
   const list = useRef<FlatList<ChatEntry>>(null);
   const nameOf = (seat: Seat) => seats[seat]?.name ?? '';
 
   const send = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    follow.current = true;
     onSend(trimmed, target);
     setText('');
   };
@@ -170,16 +175,24 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
     </ScrollView>
   );
 
+  const close = <Btn icon={X} iconOnly label={T.close} onPress={onClose} />;
+  const followLatest = () => {
+    if (actionsFor !== null && actionsFor !== chat.at(-1)?.id) return;
+    requestAnimationFrame(() => {
+      if (follow.current) list.current?.scrollToEnd({ animated: false });
+    });
+  };
+
   // Give small phones the full safe width and keep a side panel on larger screens.
-  const panelEdges = window.width <= 430 ? edges : {
+  const panelEdges = window.width <= 430 || inline ? edges : {
     ...edges, left: undefined, paddingLeft: PANEL_PADDING, width: Math.min(window.width * 0.78, PANEL_WIDTH + Number(edges.paddingRight) - PANEL_PADDING),
   };
   return (
     <View style={[styles.panel, panelEdges, compact && styles.compactPanel]}>
-      <View style={styles.panelHeader}>
+      {!inline && <View style={styles.panelHeader}>
         {compact ? recipients : <Text accessibilityRole="header" style={styles.panelTitle}>{T.chat}</Text>}
-        <Btn icon={X} iconOnly label={T.close} onPress={onClose} />
-      </View>
+        {close}
+      </View>}
       {!compact && (
         <View style={styles.banterInline}>
           <Text style={styles.banterInlineLabel}>{T.banter}</Text>
@@ -193,15 +206,21 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
       <FlatList
         ref={list}
         keyboardShouldPersistTaps="handled"
-        onLayout={() => list.current?.scrollToEnd({ animated: false })}
+        keyboardDismissMode={keyboardDismissMode}
+        onLayout={followLatest}
+        scrollEventThrottle={16}
+        onScroll={({ nativeEvent: e }) => {
+          // A resize alone is not a request to stop following incoming messages.
+          const y = Math.max(0, e.contentOffset.y);
+          if (y !== lastOffset.current) follow.current = nearBottom(y, e.layoutMeasurement.height, e.contentSize.height);
+          lastOffset.current = y;
+        }}
         style={styles.log}
         contentContainerStyle={styles.messages}
         ListEmptyComponent={<Text style={styles.emptyLog}>{T.noChat}</Text>}
         data={chat}
         keyExtractor={(e) => String(e.id)}
-        onContentSizeChange={() => {
-          if (actionsFor === null || actionsFor === chat[chat.length - 1]?.id) list.current?.scrollToEnd({ animated: false });
-        }}
+        onContentSizeChange={followLatest}
         renderItem={({ item }) => (
           <View style={[styles.logRow, item.seat === mySeat && styles.mine]}>
             <View style={styles.messageHeader}>
@@ -245,7 +264,7 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
             {catalog && (['stickers', 'phrases'] as const).map((key) => {
               const Icon = key === 'stickers' ? Smile : MessageCircle;
               return (
-                <Pressable key={key} onPress={() => setTools(tools === key ? null : key)}
+                <Pressable key={key} onPress={() => { Keyboard.dismiss(); setTools(tools === key ? null : key); }}
                   accessibilityRole="button" accessibilityState={{ expanded: tools === key }}
                   style={[styles.tool, large && styles.wideTool, tools === key && styles.chipOn]}>
                   <Icon size={16} color={tools === key ? colors.light : colors.ink} />
@@ -265,11 +284,11 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
               {target !== 'table' && <Text style={styles.notice}>{T.tableOnly}</Text>}
               <ScrollView key={tools} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
                 {tools === 'stickers' ? catalog?.stickers.map((s) => (
-                  <Pressable key={s.id} onPress={() => onSticker(s.id)} accessibilityRole="button" accessibilityLabel={s.label} style={styles.sticker}>
+                  <Pressable key={s.id} onPress={() => { follow.current = true; onSticker(s.id); }} accessibilityRole="button" accessibilityLabel={s.label} style={styles.sticker}>
                     <Text style={styles.stickerText}>{s.emoji}</Text>
                   </Pressable>
                 )) : catalog?.quickPhrases.map((q) => (
-                  <Pressable key={q.id} onPress={() => onQuickPhrase(q.id)} accessibilityRole="button" style={styles.chip}>
+                  <Pressable key={q.id} onPress={() => { follow.current = true; onQuickPhrase(q.id); }} accessibilityRole="button" style={styles.chip}>
                     <Text style={styles.chipText}>{q.text}</Text>
                   </Pressable>
                 ))}
@@ -279,8 +298,13 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
         </>
       )}
       <View style={styles.inputRow}>
+        {inline && close}
+        {inline && target !== 'table' && <Text numberOfLines={1} style={styles.address}>@{nameOf(target)}</Text>}
         <TextInput
           style={styles.input}
+          disableFullscreenUI
+          {...(Platform.OS === 'web' ? { blurOnSubmit: false } : { submitBehavior: 'submit' })}
+          onFocus={() => setTools(null)}
           value={text}
           onChangeText={setText}
           accessibilityLabel={T.chatPlaceholder}
@@ -290,7 +314,7 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
           onSubmitEditing={send}
           returnKeyType="send"
         />
-        <Btn icon={Send} label={T.send} primary disabled={!text.trim()} onPress={send} />
+        <Btn icon={Send} iconOnly={inline} label={T.send} primary disabled={!text.trim()} onPress={send} />
       </View>
     </View>
   );
@@ -365,6 +389,7 @@ const styles = StyleSheet.create({
   notice: { color: '#624d24', fontSize: 12 },
   sticker: { padding: 6 },
   stickerText: { fontSize: 23 },
+  address: { maxWidth: '25%', color: colors.ink, fontWeight: '700' },
   inputRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   input: {
     flex: 1,

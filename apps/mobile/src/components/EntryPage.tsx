@@ -1,6 +1,7 @@
 import { colors, typography, screenInsets } from '../theme';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FormScroll } from './FormScroll';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Felt } from './Felt';
 import { TileFan } from './TileFan';
@@ -13,10 +14,10 @@ export function EntryPage({ children, footer }: { children: ReactNode; footer?: 
   const { bottom } = useSafeAreaInsets();
   return (
     <Felt style={{ paddingBottom: Math.max(0, keyboard - bottom) }}>
-      <ScrollView contentContainerStyle={[styles.root, screenInsets(width, height)]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <FormScroll contentContainerStyle={[styles.root, screenInsets(width, height)]}>
         <View style={styles.box}>{children}</View>
         {footer}
-      </ScrollView>
+      </FormScroll>
     </Felt>
   );
 }

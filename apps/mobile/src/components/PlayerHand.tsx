@@ -8,6 +8,7 @@ import { rankOf, suitOf, type Suit, type Tile as TileKind } from '@mahjong/engin
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { RANK_NAMES, SUIT_NAMES, T } from '../strings';
+import { handAction, trackGesture, type Gesture } from './handGesture';
 import { Tile, TILE_RATIO } from './Tile';
 
 export interface HandTile {
@@ -37,9 +38,6 @@ interface Props {
   /** Tiles whose discard leaves the hand ready: tagged 听 above. */
   readyAfter?: TileKind[];
 }
-
-const DOUBLE_TAP_MS = 320;
-const SWIPE_UP_PX = 28;
 
 /** Orders the hand by suit with the void suit last, and splits off the drawn tile. */
 export function arrangeHand(hand: TileKind[], drawn: TileKind | null, voidSuit: Suit | null): { main: HandTile[]; drawn: HandTile | null } {
@@ -71,7 +69,7 @@ export function PlayerHand({ hand, drawn, voidSuit, tileWidth, discardable, sele
     <View style={styles.row}>
       {items.map((item) => (
         <HandTileView
-          key={item.key}
+          key={item.key === 'drawn' ? `drawn-${item.tile}` : item.key}
           item={item}
           width={tileWidth}
           gap={item.key === 'drawn' ? tileWidth * 0.4 : 1}
@@ -111,35 +109,28 @@ interface TileViewProps {
 const MAGNIFY = 1.8;
 
 function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect, onDiscard, onHover, magnify, kongable, received, ready }: TileViewProps) {
-  const lastTap = useRef(0);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const lift = Math.round(width * 0.35);
-  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const pressStart = useRef<{ x: number; y: number; state: Gesture; discardable: boolean } | null>(null);
 
-  // One responder handles both gestures, identically for touch and mouse:
-  // release after moving up = swipe discard; release in place = tap (double tap discards).
-  const onRelease = (e: GestureResponderEvent) => {
+  const track = ({ nativeEvent: e }: GestureResponderEvent) => {
+    const start = pressStart.current;
+    if (!start) return;
+    start.state = trackGesture(start.state, e.pageX - start.x, e.pageY - start.y, e.touches.length);
+    if (start.state === 'cancel') setPressed(false);
+  };
+
+  const onRelease = (event: GestureResponderEvent) => {
+    track(event);
     setPressed(false);
     const start = pressStart.current;
     pressStart.current = null;
-    if (!start) return;
-    const dx = e.nativeEvent.pageX - start.x;
-    const dy = e.nativeEvent.pageY - start.y;
-    if (dy < -SWIPE_UP_PX && Math.abs(dy) > Math.abs(dx)) {
-      if (canDiscard) onDiscard(item.tile);
-      return;
-    }
-    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return;
-    const now = Date.now();
-    // A second tap discards: right away (double tap), or later on a tile already selected.
-    if (canDiscard && (selected || now - lastTap.current < DOUBLE_TAP_MS)) {
-      lastTap.current = 0;
-      onDiscard(item.tile);
-      return;
-    }
-    lastTap.current = now;
-    onSelect(item);
+    if (!start || dimmed || start.discardable !== canDiscard) return;
+    // A second tap must still be on the selected tile, even after a quick change of selection.
+    const action = handAction(start.state, event.nativeEvent.pageY - start.y, selected, canDiscard);
+    if (action === 'discard') onDiscard(item.tile);
+    if (action === 'select') onSelect(item);
   };
 
   // Marks above the tile differ in shape as well as colour; screen readers get them as words.
@@ -160,11 +151,13 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled: dimmed }}
       onStartShouldSetResponder={() => !dimmed}
-      onResponderTerminationRequest={() => false}
+      onResponderTerminationRequest={() => true}
       onResponderGrant={(e) => {
-        pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, state: 'tap', discardable: canDiscard };
         setPressed(true);
       }}
+      onResponderStart={track}
+      onResponderMove={track}
       onResponderRelease={onRelease}
       onResponderTerminate={() => {
         pressStart.current = null;

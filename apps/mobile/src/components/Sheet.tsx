@@ -2,7 +2,8 @@
 import { colors, size, space, typography } from '../theme';
 import { X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FormScroll } from './FormScroll';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { T } from '../strings';
 import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
@@ -43,11 +44,11 @@ export function Sheet({ title, onClose, children, width = 520, headerAction, too
       <View style={[styles.frame, { maxWidth: width }, !!toolbar && styles.tabbed]}>
         <View style={[styles.panel, compact && styles.compact]}>
           {!flow && heading}
-          <ScrollView key={contentKey} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          <FormScroll key={contentKey}>
             {flow && heading}
             <View style={styles.body}>{children}</View>
             {flow && actions}
-          </ScrollView>
+          </FormScroll>
           {!flow && actions}
         </View>
       </View>

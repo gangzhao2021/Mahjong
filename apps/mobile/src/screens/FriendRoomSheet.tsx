@@ -6,7 +6,8 @@ import { Choices } from '../components/Choices';
 import { AiPicker, RoomOptions } from '../components/RoomOptions';
 import { roomCode } from '../game/roomInput';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
 import { formStyles, Sheet } from '../components/Sheet';
 import { shareInvite } from '../net/invite';
@@ -40,11 +41,11 @@ export function FriendRoomEntrySheet({ maxHands, actions, onClose }: { maxHands:
       {joining ? (
         <>
           <Text style={formStyles.label}>{T.friend.joinTitle}</Text>
-          <TextInput
+          <FormInput
             style={[formStyles.input, styles.code]} maxFontSizeMultiplier={1.5}
             value={code}
             onChangeText={setCode}
-            keyboardType="number-pad"
+            autoFocus keyboardType="number-pad" returnKeyType="go"
             placeholder="123456"
             accessibilityLabel={T.friend.roomNumber}
             onSubmitEditing={() => number && actions.join(number)}

@@ -1,9 +1,10 @@
 /** Real-name verification and, under 14, a guardian's consent (China build, Appendix D.2). */
 import { colors } from '../theme';
 import type { AccountSummary } from '@mahjong/protocol';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
 import { formStyles } from '../components/Sheet';
 import { idFormat } from '../auth/fields';
@@ -14,6 +15,7 @@ import { T } from '../strings';
 
 export function RealNameScreen({ token, guardian = false, onVerified, onLogout }: { token: string; guardian?: boolean; onVerified(account: AccountSummary): void; onLogout(): void }) {
   const L = guardian ? T.guardian : T.realName;
+  const nextField = useRef<TextInput>(null);
   const [name, setName] = useState('');
   const [idNumber, setIdNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export function RealNameScreen({ token, guardian = false, onVerified, onLogout }
       <LegalLinks privacyOnly />
       <View style={styles.field}>
         <Text style={formStyles.label}>{L.name}</Text>
-        <TextInput style={styles.input} value={name} accessibilityLabel={L.name} editable={!busy}
+        <FormInput returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => nextField.current?.focus()} style={styles.input} value={name} accessibilityLabel={L.name} editable={!busy}
           onChangeText={(v) => { setName(v); setError(null); }} onBlur={() => setNameTouched(true)}
           autoComplete="off" autoCorrect={false} maxLength={20} />
         {nameTouched && !validName && <Text accessibilityRole="alert" style={formStyles.error}>{T.nameHint}</Text>}
@@ -57,7 +59,7 @@ export function RealNameScreen({ token, guardian = false, onVerified, onLogout }
       <View style={styles.field}>
         <Text style={formStyles.label}>{L.idNumber}</Text>
         <View style={styles.numberRow}>
-          <TextInput
+          <FormInput inputRef={nextField} returnKeyType="done"
             style={[styles.input, styles.number]} value={idNumber} accessibilityLabel={L.idNumber}
             onChangeText={(v) => { setIdNumber(v); setError(null); }}
             onBlur={() => { setIdTouched(true); setVisible(false); }}

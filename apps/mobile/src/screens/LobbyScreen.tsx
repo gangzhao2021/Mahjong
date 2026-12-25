@@ -3,7 +3,8 @@ import { colors, size, typography, screenInsets, switchColors, pressed as pressF
 import { BookOpen, ChartColumn, ChevronRight, Coins, House, LockKeyhole, Play, ScrollText, Settings, Trophy, Users } from 'lucide-react-native';
 import { AI_LEVELS, type AccountSummary, type AiLevel, type FriendRoomInfo, type GameOptions, type PrivateRules, type ServerInfo, type TableInfo } from '@mahjong/protocol';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
 import { MuteButton } from '../components/MuteButton';
 import { useViewport } from '../components/useViewport';
@@ -380,7 +381,7 @@ function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerIn
     <Sheet title={T.privateRoom} onClose={onClose} footer={create}>
       <View style={styles.baseRow}>
         <Text style={styles.roomTitle}>{T.baseScore}</Text>
-        <TextInput style={[formStyles.input, styles.base]} value={base} onChangeText={setBase} keyboardType="number-pad" accessibilityLabel={T.baseScore} />
+        <FormInput selectTextOnFocus returnKeyType="done" style={[formStyles.input, styles.base]} value={base} onChangeText={setBase} keyboardType="number-pad" accessibilityLabel={T.baseScore} />
       </View>
       <Text style={[formStyles.hint, baseNum === null && formStyles.error]}>
         {base.length ? T.maxBaseHint(maxBase) : T.baseRequired}

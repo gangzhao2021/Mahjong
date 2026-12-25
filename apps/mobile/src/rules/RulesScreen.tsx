@@ -1,7 +1,9 @@
 /** Gameplay guide and searchable fan examples. */
-import { colors, size, typography, screenInsets } from '../theme';
+import { colors, size, space, typography, screenInsets } from '../theme';
 import { BookOpen, ChevronLeft, Search, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { keyboardDismissMode, useKeyboardHeight } from '../components/useKeyboardHeight';
 import { useViewport } from '../components/useViewport';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
@@ -15,6 +17,9 @@ import { parseExample, PATTERNS, RULES } from './content';
 export function RulesScreen({ onClose }: { onClose(): void }) {
   const [patterns, setPatterns] = useState(false);
   const [query, setQuery] = useState('');
+  const input = useRef<TextInput>(null);
+  const keyboard = useKeyboardHeight();
+  const { bottom } = useSafeAreaInsets();
   const list = useRef<ScrollView>(null);
   const search = query.trim().toLowerCase();
   const matches = (...parts: string[]) => parts.some((part) => part.toLowerCase().includes(search));
@@ -28,13 +33,14 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
 
   const { width, height, large, short } = useViewport();
   const compact = !large && height < 430 && width >= 480;
+  const inline = compact || keyboard > 0;
   const searchBar = (
     <View style={styles.search}>
       <Search size={18} color={colors.body} />
-      <TextInput style={styles.input} value={query} onChangeText={update} placeholder={T.findRule}
+      <TextInput ref={input} disableFullscreenUI style={styles.input} value={query} onChangeText={update} placeholder={T.findRule}
         accessibilityLabel={T.findRule} placeholderTextColor="#50685e" autoCorrect={false} returnKeyType="search" />
       {!!query && (
-        <Pressable accessibilityRole="button" accessibilityLabel={T.clearSearch} onPress={() => update('')} style={styles.clear}>
+        <Pressable accessibilityRole="button" accessibilityLabel={T.clearSearch} onPress={() => { update(''); input.current?.focus(); }} style={styles.clear}>
           <X size={18} color={colors.body} />
         </Pressable>
       )}
@@ -44,20 +50,19 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
     <>
       <View style={styles.header}>
         <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
-        <Text accessibilityRole="header" style={styles.title}>{T.rulesPage.pageTitle}</Text>
-        {compact && <View style={styles.inlineSearch}>{searchBar}</View>}
+        {!keyboard && <Text accessibilityRole="header" style={styles.title}>{T.rulesPage.pageTitle}</Text>}
+        <View style={inline ? styles.inlineSearch : styles.fullSearch}>{searchBar}</View>
       </View>
-      {!compact && searchBar}
-      {!search && (
+      {!search && !keyboard && (
         <Choices<boolean> options={[false, true]} value={patterns}
           label={(v) => v ? T.patternTab : T.guideTab} onChange={(v) => { setPatterns(v); top(); }} />
       )}
     </>
   );
   return (
-    <Felt style={screenInsets(width, height)}>
+    <Felt style={[screenInsets(width, height), keyboard > bottom && { paddingBottom: keyboard - bottom + space.small }]}>
       {!short && header}
-      <ScrollView ref={list} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      <ScrollView ref={list} keyboardDismissMode={keyboardDismissMode} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {short && header}
         {!rules.length && !examples.length && <Text style={styles.empty}>{T.noRule}</Text>}
         {!!rules.length && (
@@ -99,8 +104,9 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   title: { flex: 1, ...typography.title, color: colors.light },
+  fullSearch: { flexBasis: '100%' },
   inlineSearch: { flex: 1.3 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.paper, paddingLeft: 12, borderRadius: 12 },
   input: { flex: 1, minHeight: size.control, fontSize: 16, color: colors.ink },
