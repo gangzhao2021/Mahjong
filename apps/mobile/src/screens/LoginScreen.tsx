@@ -1,4 +1,5 @@
 /** Login methods by region (PRD §19): guest / Apple / Google, or phone / WeChat / Apple in China. */
+import { colors } from '../theme';
 import type { AccountSummary, LoginMethod, ServerInfo } from '@mahjong/protocol';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
@@ -84,7 +85,7 @@ export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
       {error && <Text accessibilityRole="alert" style={formStyles.error}>{error}</Text>}
       {busy && (
         <View style={styles.pending}>
-          <ActivityIndicator color="#185140" />
+          <ActivityIndicator color={colors.selected} />
           <Text accessibilityLiveRegion="polite" style={formStyles.label}>{T.signingIn}</Text>
         </View>
       )}
@@ -147,7 +148,7 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
 
   return (
     <View style={styles.phone}>
-      <Text style={styles.label}>{T.login.phonePlaceholder}</Text>
+      <Text style={formStyles.label}>{T.login.phonePlaceholder}</Text>
       <TextInput
         style={styles.input} accessibilityLabel={T.login.phonePlaceholder} keyboardType="phone-pad"
         autoComplete="tel" value={phone} editable={!busy && !sending} maxLength={24}
@@ -162,7 +163,7 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
         }}
       />
       {phoneTouched && !!phone && !number && <Text accessibilityRole="alert" style={formStyles.error}>{T.loginErrors.invalidPhone}</Text>}
-      <Text style={styles.label}>{T.login.codePlaceholder}</Text>
+      <Text style={formStyles.label}>{T.login.codePlaceholder}</Text>
       <View style={styles.codeRow}>
         <TextInput
           style={[styles.input, styles.code]} accessibilityLabel={T.login.codePlaceholder}
@@ -186,12 +187,11 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
 const styles = StyleSheet.create({
   pending: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   phone: { gap: 7 },
-  label: { fontSize: 14, fontWeight: '700', color: '#24513f' },
-  input: { ...formStyles.input, minWidth: 0, minHeight: 44, fontSize: 16, color: '#193e33', fontVariant: ['tabular-nums'] },
+  input: { ...formStyles.input, minWidth: 0, fontVariant: ['tabular-nums'] },
   codeRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   code: { flex: 1, paddingHorizontal: 8 },
   appleButton: { width: '100%', height: 44 },
   advisory: { width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  advisoryText: { flex: 1, color: '#fffaf0', lineHeight: 18, fontSize: 12, textAlign: 'center' },
-  ageRating: { color: '#1f6b47', backgroundColor: '#fff8e1', fontWeight: '800', fontSize: 12, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, overflow: 'hidden' },
+  advisoryText: { flex: 1, color: colors.light, lineHeight: 18, fontSize: 12, textAlign: 'center' },
+  ageRating: { color: colors.felt, backgroundColor: colors.light, fontWeight: '800', fontSize: 12, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, overflow: 'hidden' },
 });

@@ -1,11 +1,13 @@
 /** Profile, banter setting, account linking, coin history, logout and deletion (PRD §19–§20). */
+import { colors, typography, switchColors } from '../theme';
 import type { AccountSummary, BanterLevel, LoginMethod, ServerInfo } from '@mahjong/protocol';
 import { Coins } from 'lucide-react-native';
 import { LoadFeedback } from '../components/LoadFeedback';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { AboutSheet } from './AboutSheet';
+import { Choices } from '../components/Choices';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { updateSoundSettings, useSoundSettings } from '../audio/sound';
 import { BanterPicker } from '../components/Chat';
@@ -101,26 +103,19 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
           <Text style={styles.rank}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
         </View>
         <View style={styles.balance}>
-          <Coins size={16} color="#ffe082" />
+          <Coins size={16} color={colors.highlight} />
           <Text style={styles.coins}>{account.balance.toLocaleString()}</Text>
         </View>
       </View>
-      <View style={styles.tabs}>
-        {(['profile', 'signInMethods', 'history'] as const).map((key) => (
-          <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }}
-            style={[styles.tab, tab === key && styles.selected]}
-            onPress={() => {
-              if (key === tab) return;
-              setTab(key);
-              setMessage(null);
-              setLinkingPhone(false);
-              setFailed(false);
-              setLedger(null);
-            }}>
-            <Text style={[styles.tabText, tab === key && styles.active]}>{T[key]}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Choices role="tab" options={['profile', 'signInMethods', 'history'] as const} value={tab}
+        label={key => T[key]} onChange={key => {
+          if (key === tab) return;
+          setTab(key);
+          setMessage(null);
+          setLinkingPhone(false);
+          setFailed(false);
+          setLedger(null);
+        }} />
       {message && <Text accessibilityRole="alert" style={formStyles.error}>{message}</Text>}
       {tab === 'profile' ? (
         <>
@@ -139,13 +134,15 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
             ))}
           </View>
           <Text style={styles.section}>{T.preferences}</Text>
-          <View style={styles.banter}>
-            <BanterPicker level={account.banterLevel} onChange={onBanter} />
-          </View>
+          <BanterPicker level={account.banterLevel} onChange={onBanter} />
           <View style={formStyles.row}>
-            <Text style={formStyles.label}>{T.sound.title}</Text>
-            <Btn label={`${T.sound.effects}${T.colon}${sound.effects ? T.sound.on : T.sound.off}`} primary={sound.effects} onPress={() => updateSoundSettings({ effects: !sound.effects })} />
-            <Btn label={`${T.sound.music}${T.colon}${sound.music ? T.sound.on : T.sound.off}`} primary={sound.music} onPress={() => updateSoundSettings({ music: !sound.music })} />
+            {(['effects', 'music'] as const).map(key => (
+              <View key={key} style={styles.sound}>
+                <Text style={formStyles.label}>{T.sound[key]}</Text>
+                <Switch {...switchColors} accessibilityLabel={T.sound[key]} value={sound[key]}
+                  onValueChange={value => updateSoundSettings({ [key]: value })} />
+              </View>
+            ))}
           </View>
           {info.region !== 'china' && <LanguagePicker />}
           <Btn label={T.about.title} onPress={() => setAboutOpen(true)} />
@@ -207,33 +204,28 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
 }
 
 const styles = StyleSheet.create({
-  profile: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: 12, borderRadius: 14, backgroundColor: '#123e32' },
-  portrait: { fontSize: 28, backgroundColor: '#fff8e1', borderRadius: 20, overflow: 'hidden', width: 40, lineHeight: 40, textAlign: 'center' },
-  name: { color: '#fffaf0', fontSize: 17, fontWeight: '900' },
+  profile: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.pine },
+  portrait: { fontSize: 28, backgroundColor: colors.light, borderRadius: 20, overflow: 'hidden', width: 40, lineHeight: 40, textAlign: 'center' },
+  name: { color: colors.light, fontSize: 17, fontWeight: '900' },
   rank: { color: '#d2ebdb', fontSize: 12 },
   balance: { flexDirection: 'row', gap: 4, alignItems: 'center' },
-  coins: { fontWeight: '900', color: '#ffe082', fontSize: 16 },
-  tabs: { flexDirection: 'row', padding: 3, backgroundColor: '#e5ebe3', borderRadius: 12 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 42, paddingHorizontal: 4, borderRadius: 10 },
-  tabText: { fontSize: 13, textAlign: 'center', color: '#315446', fontWeight: '800' },
-  selected: { backgroundColor: '#1b5947' },
-  active: { color: '#fff' },
-  section: { fontWeight: '800', color: '#285544', marginTop: 4 },
+  coins: { fontWeight: '900', color: colors.highlight, fontSize: 16 },
+  sound: { flexGrow: 1, flexBasis: 120, paddingHorizontal: 10, backgroundColor: colors.soft, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  section: { ...typography.section, color: colors.ink, marginTop: 4 },
   input: { flex: 1, minWidth: 85 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', borderTopWidth: 1, borderColor: '#dfdcd1', paddingTop: 14 },
-  avatar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#eeefe9' },
-  avatarOn: { backgroundColor: '#ffe082' },
+  avatar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.soft },
+  avatarOn: { backgroundColor: colors.highlight },
   avatarText: { fontSize: 24 },
-  banter: { backgroundColor: '#1f6b47', borderRadius: 12, padding: 8 },
   chip: { backgroundColor: '#e0f2f1', color: '#004d40', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   ledger: { gap: 2 },
   ledgerRow: { flexDirection: 'row', gap: 6, alignItems: 'center', borderBottomWidth: 1, borderColor: '#e2dfd5', paddingVertical: 9, flexWrap: 'wrap' },
   entry: { flexGrow: 1, flexBasis: 95, gap: 3 },
   amounts: { alignItems: 'flex-end', gap: 3 },
-  ledgerType: { color: '#243d32', fontWeight: '700' },
+  ledgerType: { color: colors.ink, fontWeight: '700' },
   ledgerAmount: { fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  ledgerBalance: { color: '#52645c', fontSize: 12, fontVariant: ['tabular-nums'] },
-  ledgerTime: { color: '#52645c', fontSize: 12 },
+  ledgerBalance: { color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  ledgerTime: { color: colors.muted, fontSize: 12 },
   plus: { color: '#2e7d32' },
-  minus: { color: '#c62828' },
+  minus: { color: colors.danger },
 });

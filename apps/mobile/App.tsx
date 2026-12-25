@@ -1,3 +1,4 @@
+import { colors } from './src/theme';
 import type { AccountSummary, GameOptions, ServerInfo } from '@mahjong/protocol';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -185,7 +186,7 @@ function Main() {
       <Felt style={styles.splash}>
         <TileFan width={48} />
         <Text style={styles.splashTitle}>{T.brand}</Text>
-        <ActivityIndicator color="#ffe082" />
+        <ActivityIndicator color={colors.highlight} />
         <Text accessibilityLiveRegion="polite" style={styles.splashText}>{offline ? T.offline : T.connecting}</Text>
         {consented && offline && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
       </Felt>
@@ -252,7 +253,7 @@ function Main() {
         <View pointerEvents="none" style={[styles.toast, { top: TOAST_TOP + insets.top }]}>
           {reconnecting && (
             <View style={styles.connection}>
-              <ActivityIndicator color="#ffe082" />
+              <ActivityIndicator color={colors.highlight} />
               <Text accessibilityLiveRegion="polite" style={styles.toastText}>{T.reconnecting}</Text>
             </View>
           )}
@@ -264,11 +265,11 @@ function Main() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1f6b47' },
+  root: { flex: 1, backgroundColor: colors.felt },
   splash: { alignItems: 'center', justifyContent: 'center', gap: 12 },
-  splashTitle: { fontSize: 30, fontWeight: '900', color: '#fff8e1' },
+  splashTitle: { fontSize: 30, fontWeight: '900', color: colors.light },
   splashText: { color: '#d7efdc', textAlign: 'center', paddingHorizontal: 16 },
-  big: { fontSize: 22, fontWeight: '800', color: '#3e2723' },
+  big: { fontSize: 22, fontWeight: '800', color: colors.ink },
   toast: {
     position: 'absolute',
     alignSelf: 'center',

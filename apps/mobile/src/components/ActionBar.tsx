@@ -1,4 +1,5 @@
 /** Context buttons above the hand: swap, dingque, claims, self-draw, kong, discard. */
+import { colors, size, space, typography, pressed as pressFeedback } from '../theme';
 import { Lightbulb, type LucideIcon } from 'lucide-react-native';
 import { rankOf, suitOf, swapGiver, type Action, type HandView, type Seat, type Suit, type Tile } from '@mahjong/engine';
 import type { DistributiveOmit } from '@mahjong/protocol';
@@ -136,10 +137,10 @@ type ClaimOption = 'hu' | 'kong' | 'pong' | 'pass';
 
 /** Colour per claim: win red, kong purple, pong orange; pass stays a quiet outline. */
 const CLAIM_STYLE: Record<ClaimOption, { fill: string; edge: string; ink: string }> = {
-  hu: { fill: '#e53935', edge: '#9a1b1b', ink: '#fff' },
+  hu: { fill: colors.danger, edge: colors.dangerEdge, ink: colors.light },
   kong: { fill: '#7b4bc4', edge: '#4e2c86', ink: '#fff' },
-  pong: { fill: '#ef8f1f', edge: '#a85d00', ink: '#fff' },
-  pass: { fill: 'rgba(255,255,255,0.14)', edge: 'rgba(255,255,255,0.55)', ink: '#e8f5e9' },
+  pong: { fill: '#ffa63d', edge: '#a85d00', ink: '#402300' },
+  pass: { fill: colors.pine, edge: 'rgba(255,255,255,0.55)', ink: colors.subtle },
 };
 
 const CLAIM_LABEL: Record<ClaimOption, () => string> = { hu: () => T.hu, kong: () => T.kong, pong: () => T.pong, pass: () => T.pass };
@@ -216,7 +217,7 @@ function ClaimFan({
                 borderBottomWidth: option === 'pass' ? 2 : 5,
               },
               isSuggested && styles.fanSuggested,
-              pressed && styles.pressed,
+              pressed && pressFeedback,
             ]}
           >
             <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.fanText, { color: look.ink, fontSize }]}>
@@ -225,7 +226,7 @@ function ClaimFan({
           </Pressable>
         );
       })}
-      <Pressable accessibilityRole="button" accessibilityLabel={T.hint} onPress={onHint} style={({ pressed }) => [styles.fanHint, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={T.hint} onPress={onHint} style={({ pressed }) => [styles.fanHint, pressed && pressFeedback]}>
         <Lightbulb size={19} color="#ffe19b" />
       </Pressable>
       {/* Seconds left to decide, right next to the choices (turns red for the last five) */}
@@ -262,6 +263,7 @@ interface BtnProps {
 }
 
 export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, primary, danger, big, kong }: BtnProps) {
+  const ink = disabled ? colors.disabledInk : danger || kong || (iconOnly && !primary) ? colors.light : colors.ink;
   return (
     <Pressable
       onPress={() => {
@@ -269,6 +271,7 @@ export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, prim
         onPress();
       }}
       disabled={disabled}
+      accessibilityState={{ disabled: !!disabled }}
       accessibilityLabel={label}
       accessibilityRole="button"
       style={({ pressed }) => [
@@ -279,12 +282,12 @@ export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, prim
         kong && styles.kong,
         big && styles.big,
         disabled && styles.disabled,
-        pressed && styles.pressed,
+        pressed && pressFeedback,
       ]}
     >
-      {Icon && <Icon size={iconOnly ? 20 : 17} color={iconOnly && !primary ? '#fff3d5' : '#254a40'} />}
+      {Icon && <Icon size={iconOnly ? size.toolIcon : size.icon} color={ink} />}
       {tile !== undefined && <TileView tile={tile} width={30} />}
-      {!iconOnly && <Text style={[styles.btnText, big && styles.bigText, kong && styles.kongText]}>{label}</Text>}
+      {!iconOnly && <Text style={[styles.btnText, big && styles.bigText, { color: ink }]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -302,36 +305,37 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 5,
   },
-  fanSuggested: { shadowColor: '#ffd54f', shadowOpacity: 1, shadowRadius: 14, borderColor: '#ffd54f', borderWidth: 3 },
+  fanSuggested: { shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 14, borderColor: colors.gold, borderWidth: 3 },
   fanText: { fontWeight: '900' },
   fanHint: { position: 'absolute', right: 0, top: 0, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
   fanTimer: { position: 'absolute', left: 0, top: 0, minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 6, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
-  fanTimerLow: { backgroundColor: '#c62828' },
+  fanTimerLow: { backgroundColor: colors.danger },
   fanTimerText: { color: '#fff', fontSize: 16, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  fanSuggestion: { position: 'absolute', right: 40, top: 7, color: '#ffe082', fontSize: 13, fontWeight: '800' },
+  fanSuggestion: { position: 'absolute', right: 40, top: 7, color: colors.highlight, fontSize: 13, fontWeight: '800' },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' },
-  hint: { color: '#e8f5e9', fontSize: 13, marginRight: 4 },
+  hint: { color: colors.subtle, fontSize: 13, marginRight: 4 },
   btn: {
     flexDirection: 'row',
-    gap: 5,
+    gap: space.small,
+    maxWidth: '100%',
     minWidth: 52,
-    minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: 13,
-    backgroundColor: '#faf7eb',
+    minHeight: size.control,
+    paddingHorizontal: space.group,
+    paddingVertical: 4,
+    borderRadius: size.radius,
+    backgroundColor: colors.secondary,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: 3,
-    borderColor: '#c4bba4',
+    borderColor: '#cbc6b6',
   },
-  tool: { minWidth: 40, width: 40, paddingHorizontal: 0, borderWidth: 1, borderBottomWidth: 1, borderColor: '#56836e', backgroundColor: '#113e33' },
-  primary: { backgroundColor: '#ffd54f', borderColor: '#c49000' },
-  danger: { backgroundColor: '#ef5350', borderColor: '#a31515' },
+  tool: { minWidth: size.tool, width: size.tool, minHeight: size.tool, paddingHorizontal: 0, borderWidth: 1, borderBottomWidth: 1, borderColor: '#56836e', backgroundColor: colors.pine },
+  primary: { backgroundColor: colors.gold, borderColor: '#c49000' },
+  danger: { backgroundColor: colors.danger, borderColor: colors.dangerEdge },
   kong: { backgroundColor: CLAIM_STYLE.kong.fill, borderColor: CLAIM_STYLE.kong.edge },
-  kongText: { color: CLAIM_STYLE.kong.ink },
   big: { minWidth: 64, minHeight: 48 },
-  disabled: { opacity: 0.4 },
-  pressed: { transform: [{ translateY: 2 }] },
-  btnText: { flexShrink: 1, fontSize: 15, fontWeight: '800', color: '#203d35' },
-  bigText: { fontSize: 20 },
+  disabled: { backgroundColor: colors.disabled, borderColor: '#b9c4ba' },
+  btnText: { ...typography.button, flexShrink: 1 },
+  bigText: { fontSize: 20, lineHeight: 26 },
 });

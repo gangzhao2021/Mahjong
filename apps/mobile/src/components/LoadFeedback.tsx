@@ -1,3 +1,4 @@
+import { colors } from '../theme';
 import { CircleAlert, RefreshCw } from 'lucide-react-native';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { T } from '../strings';
@@ -8,14 +9,14 @@ export function LoadFeedback({ failed, onRetry, dark }: { failed: boolean; onRet
     <View style={styles.feedback}>
       {failed ? (
         <>
-          <CircleAlert color={dark ? '#ffdbcb' : '#9c3024'} size={25} />
-          <Text accessibilityRole="alert" style={[styles.label, { color: dark ? '#ffdbcb' : '#9c3024' }]}>{T.record.loadFailed}</Text>
+          <CircleAlert color={dark ? '#ffdbcb' : colors.danger} size={25} />
+          <Text accessibilityRole="alert" style={[styles.label, { color: dark ? '#ffdbcb' : colors.danger }]}>{T.record.loadFailed}</Text>
           <Btn icon={RefreshCw} label={T.retry} primary onPress={onRetry} />
         </>
       ) : (
         <View style={styles.loading}>
-          <ActivityIndicator color={dark ? '#ffe082' : '#17543f'} />
-          <Text accessibilityLiveRegion="polite" style={[styles.label, { color: dark ? '#fff5d8' : '#17543f' }]}>{T.loading}</Text>
+          <ActivityIndicator color={dark ? colors.highlight : colors.selected} />
+          <Text accessibilityLiveRegion="polite" style={[styles.label, { color: dark ? '#fff5d8' : colors.selected }]}>{T.loading}</Text>
         </View>
       )}
     </View>

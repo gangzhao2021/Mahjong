@@ -1,4 +1,5 @@
 /** Lesson menu and the guided lesson view (PRD §27). */
+import { colors, typography, screenInsets, pressed as pressFeedback } from '../theme';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
@@ -61,7 +62,7 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
 
   const next = LESSONS.find((l) => !done.includes(l.id));
   return (
-    <Felt style={[styles.menu, height < 400 && styles.short]}>
+    <Felt style={screenInsets(width, height)}>
       <View style={styles.menuHead}>
         <View style={styles.menuTitles}>
           <Text accessibilityRole="header" style={styles.title}>{T.tutorial.title}</Text>
@@ -117,9 +118,7 @@ function LessonView({ lesson, onExit, onComplete, onFinish }: { lesson: Lesson; 
   const compact = height < 420;
   const coach = (
     <View style={styles.coach}>
-      <Pressable onPress={onExit} accessibilityRole="button" accessibilityLabel={T.tutorial.back} style={styles.back}>
-        <ChevronLeft size={24} color="#fff6d9" />
-      </Pressable>
+      <Btn icon={ChevronLeft} iconOnly label={T.tutorial.back} onPress={onExit} />
       <View style={[styles.coachCard, compact && styles.compactCoach]}>
         <ScrollView style={styles.instructions} key={t.busy ? 'watch' : t.stepIndex + (t.hint ? '-hint' : '')} contentContainerStyle={styles.copy}>
           {t.hint && <Text accessibilityRole="alert" style={styles.coachHint}>{t.hint}</Text>}
@@ -150,16 +149,14 @@ function LessonView({ lesson, onExit, onComplete, onFinish }: { lesson: Lesson; 
 
 const styles = StyleSheet.create({
   loading: { alignItems: 'center', justifyContent: 'center' },
-  menu: { padding: 14, gap: 9 },
-  short: { paddingVertical: 6, gap: 5 },
   track: { flexDirection: 'row', gap: 5, width: '100%', maxWidth: 980, alignSelf: 'center' },
   segment: { height: 5, flex: 1, borderRadius: 4, backgroundColor: '#ffffff40' },
   filled: { backgroundColor: '#ffda68' },
   menuHead: { width: '100%', maxWidth: 980, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12 },
   menuTitles: { flex: 1, gap: 2 },
-  title: { color: '#fff8e1', fontSize: 22, fontWeight: '900' },
-  subtitle: { color: '#c8e6c9', fontSize: 13 },
-  progress: { color: '#ffd54f', fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  title: { ...typography.title, color: colors.light },
+  subtitle: { color: colors.subtle, fontSize: 13 },
+  progress: { color: colors.gold, fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
   // Cards keep their own height and sit in the middle: stretched to fill a big screen they were mostly empty.
   cards: { flexGrow: 1, paddingVertical: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignContent: 'center', width: '100%', maxWidth: 980, alignSelf: 'center' },
   card: {
@@ -171,7 +168,7 @@ const styles = StyleSheet.create({
     gap: 9,
     padding: 10,
     borderRadius: 14,
-    backgroundColor: '#fdfaf2',
+    backgroundColor: colors.paper,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 6,
@@ -179,21 +176,20 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardNext: { backgroundColor: '#ffedb1', borderWidth: 2, borderColor: '#ffcf4c' },
-  pressed: { transform: [{ scale: 0.97 }] },
+  pressed: pressFeedback,
   number: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#e8e0cc', alignItems: 'center', justifyContent: 'center' },
   numberDone: { backgroundColor: '#20684b' },
-  numberNext: { backgroundColor: '#ffca28' },
-  numberText: { fontSize: 18, fontWeight: '900', color: '#6d4c41' },
+  numberNext: { backgroundColor: colors.gold },
+  numberText: { fontSize: 18, fontWeight: '900', color: colors.muted },
   review: { fontWeight: '700', color: '#20684b', fontSize: 13 },
   cardBody: { flex: 1, gap: 2 },
-  cardTitle: { fontWeight: '900', color: '#143e32', fontSize: 16 },
+  cardTitle: { fontWeight: '900', color: colors.ink, fontSize: 16 },
   cardText: { color: '#4d5d56', fontSize: 13, lineHeight: 18 },
   cardNextLabel: { maxWidth: '32%', textAlign: 'center', padding: 8, borderRadius: 10, backgroundColor: '#184938', color: '#fff8dc', fontSize: 12, fontWeight: '800' },
   coach: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, maxHeight: '28%', marginBottom: 4 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#123f31' },
   coachCard: {
     flex: 1, flexDirection: 'row', alignItems: 'center', maxHeight: '100%',
-    backgroundColor: '#fffaf0', borderRadius: 14, padding: 8, gap: 6, borderLeftWidth: 4, borderColor: '#ffd54f',
+    backgroundColor: colors.light, borderRadius: 14, padding: 8, gap: 6, borderLeftWidth: 4, borderColor: colors.gold,
   },
   compactCoach: { paddingVertical: 4 },
   instructions: { alignSelf: 'stretch', maxHeight: '100%', minWidth: 0 },
@@ -201,7 +197,7 @@ const styles = StyleSheet.create({
   copy: { gap: 4 },
   coachStep: { color: '#216149', fontSize: 12, fontWeight: '800' },
   success: { color: '#185940', fontWeight: '800' },
-  coachText: { color: '#3e2723', fontSize: 14, lineHeight: 20 },
+  coachText: { color: colors.ink, fontSize: 14, lineHeight: 20 },
   coachHint: { color: '#952e19', backgroundColor: '#ffe5ce', borderRadius: 6, padding: 5, fontWeight: '700', fontSize: 13 },
-  coachSay: { color: '#6d4c41', fontSize: 13, fontStyle: 'italic' },
+  coachSay: { color: colors.muted, fontSize: 13, fontStyle: 'italic' },
 });

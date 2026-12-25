@@ -1,6 +1,8 @@
 /** A centered panel over a dimmed backdrop, used for dialogs and forms. */
+import { colors, size, space, typography } from '../theme';
+import { X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { T } from '../strings';
 import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
@@ -16,7 +18,9 @@ export function Sheet({ title, onClose, children, width = 520, headerAction, too
   contentKey?: string;
   footer?: ReactNode;
 }) {
-  const edges = useOverlayEdges(12);
+  const { height, width: windowWidth } = useWindowDimensions();
+  const compact = height < 430 || windowWidth < 360;
+  const edges = useOverlayEdges(compact ? space.small : space.group);
   useBackPress(() => {
     onClose?.();
     return !!onClose;
@@ -24,11 +28,11 @@ export function Sheet({ title, onClose, children, width = 520, headerAction, too
   return (
     <View accessibilityViewIsModal style={[styles.backdrop, edges]}>
       <View style={[styles.frame, { maxWidth: width }, !!toolbar && styles.tabbed]}>
-        <View style={styles.panel}>
+        <View style={[styles.panel, compact && styles.compact]}>
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             {headerAction}
-            {onClose && <Btn label={T.close} onPress={onClose} />}
+            {onClose && <Btn icon={X} iconOnly label={T.close} onPress={onClose} />}
           </View>
           {toolbar && <View style={styles.toolbar}>{toolbar}</View>}
           <ScrollView key={contentKey} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
@@ -47,32 +51,36 @@ export const formStyles = StyleSheet.create({
     borderColor: '#cfd8dc',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 15,
+    minHeight: size.control,
+    color: colors.ink,
+    fontSize: 16,
     minWidth: 160,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  label: { color: '#37474f', fontSize: 14, fontWeight: '600' },
+  label: { ...typography.label, color: colors.ink },
+  field: { gap: space.small },
   /** A switch with its label: long labels wrap beside the switch instead of dropping under it. */
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   switchLabel: { flexShrink: 1 },
-  hint: { color: '#56676e', fontSize: 12 },
-  error: { color: '#c62828', fontSize: 13 },
+  hint: { ...typography.hint, color: colors.muted },
+  error: { ...typography.hint, color: colors.danger },
 });
 
 const styles = StyleSheet.create({
   backdrop: {
     position: 'absolute',
-    backgroundColor: 'rgba(5,23,18,0.68)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
   frame: { width: '100%', maxHeight: '100%' },
   // Keep the toolbar in place when the selected section changes height.
   tabbed: { height: '100%', maxHeight: 480 },
-  panel: { backgroundColor: '#fdfaf2', borderRadius: 19, width: '100%', maxHeight: '100%', paddingHorizontal: 15, paddingVertical: 12 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40, paddingBottom: 8, borderBottomWidth: 1, borderColor: '#d9ded4' },
+  panel: { backgroundColor: colors.paper, borderRadius: size.panelRadius, width: '100%', maxHeight: '100%', paddingHorizontal: space.panel, paddingVertical: space.group },
+  compact: { paddingHorizontal: space.group, paddingVertical: space.row },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40, paddingBottom: 8, borderBottomWidth: 1, borderColor: colors.line },
   toolbar: { paddingTop: 10 },
-  title: { flex: 1, marginRight: 8, fontSize: 19, fontWeight: '800', color: '#153f32' },
-  footer: { paddingTop: 8, borderTopWidth: 1, borderColor: '#d9ded4' },
+  title: { flex: 1, marginRight: 8, ...typography.title, color: colors.ink },
+  footer: { paddingTop: 8, borderTopWidth: 1, borderColor: colors.line },
   body: { gap: 10, paddingTop: 10, paddingBottom: 6 },
 });

@@ -1,4 +1,5 @@
 /** Catches render crashes, reports them, and offers a way back instead of a blank screen. */
+import { colors, typography } from '../theme';
 import { Component, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { reportError } from '../net/crash';
@@ -31,9 +32,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#113c31' },
+  root: { flex: 1, backgroundColor: colors.pine },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
-  panel: { width: '100%', maxWidth: 380, gap: 14, borderRadius: 18, backgroundColor: '#fdfaf2', padding: 20 },
-  title: { fontSize: 22, fontWeight: '800', color: '#143e32', textAlign: 'center' },
-  text: { color: '#42574d', lineHeight: 22, textAlign: 'center' },
+  panel: { width: '100%', maxWidth: 380, gap: 14, borderRadius: 18, backgroundColor: colors.paper, padding: 20 },
+  title: { ...typography.title, color: colors.ink, textAlign: 'center' },
+  text: { ...typography.body, color: colors.body, textAlign: 'center' },
 });

@@ -1,4 +1,5 @@
 /** Stats, recent hands, and a move-by-move replay of any of them with every hand face up. */
+import { colors, typography, screenInsets, pressed as pressFeedback } from '../theme';
 import { apply, createHand, rankOf, suitOf, verifyDeal, type Action, type HandState, type Seat, type Tile as TileKind } from '@mahjong/engine';
 import type { CharacterRelation, HandHistoryEntry, HandReplay, PlayerStats } from '@mahjong/protocol';
 import { ChevronLeft, ChevronRight, History, Pause, Play, SkipBack, SkipForward, Users } from 'lucide-react-native';
@@ -14,6 +15,7 @@ import { api } from '../net/api';
 import { formatDateTime, getLocale, RANK_NAMES, SUIT_NAMES, T } from '../strings';
 
 export function HistoryScreen({ token, onClose }: { token: string; onClose(): void }) {
+  const { width, height } = useWindowDimensions();
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [hands, setHands] = useState<HandHistoryEntry[] | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -49,10 +51,10 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
   const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '—');
 
   return (
-    <Felt style={styles.root}>
+    <Felt style={screenInsets(width, height)}>
       <View style={styles.header}>
         <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
-        <Text style={styles.title}>{T.record.title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{T.record.title}</Text>
       </View>
       {!stats || !hands ? (
         <LoadFeedback dark failed={failed} onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
@@ -93,7 +95,7 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
                     <Text style={styles.when}>{formatDateTime(h.endedAt)}</Text>
                   </View>
                   <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{delta > 0 ? `+${delta}` : delta}</Text>
-                  {opening === h ? <ActivityIndicator color="#ffe082" /> : <ChevronRight size={18} color="#c8e6c9" />}
+                  {opening === h ? <ActivityIndicator color={colors.highlight} /> : <ChevronRight size={18} color={colors.subtle} />}
                 </Pressable>
                 {retryHand === h && <LoadFeedback dark failed onRetry={() => open(h)} />}
               </View>
@@ -174,7 +176,7 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
     return out;
   }, [replay]);
   const notes = useMemo(() => reviewHand(steps, replay.mySeat), [steps, replay.mySeat]);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const narrow = width < 580;
   const tileWidth = Math.max(16, Math.min(24, Math.floor((width - 65) / 14)));
   const [index, setIndex] = useState(0);
@@ -199,10 +201,10 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
   const order = [0, 1, 2, 3].map((k) => ((replay.mySeat + k) % 4) as Seat).filter((seat) => replay.ruleSet.seats.includes(seat));
 
   return (
-    <Felt style={styles.root}>
+    <Felt style={screenInsets(width, height)}>
       <View style={styles.header}>
         <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
-        <Text style={styles.title}>{T.replay.title(replay.handIndex)}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{T.replay.title(replay.handIndex)}</Text>
         <Text style={styles.stepText}>{T.replay.step(index, last)}</Text>
       </View>
       <View style={styles.controls}>
@@ -291,18 +293,17 @@ function ReviewBar({ notes, index, onJump }: { notes: ReviewNote[]; index: numbe
 }
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-  title: { color: '#fff8e1', fontSize: 20, fontWeight: '900', flex: 1 },
+  title: { ...typography.title, color: colors.light, flex: 1 },
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   empty: { textAlign: 'center', color: '#e4f4e7', padding: 24 },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   body: { gap: 10, paddingBottom: 20, maxWidth: 900, width: '100%', alignSelf: 'center' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  stat: { flexGrow: 1, flexBasis: '30%', backgroundColor: '#123e32', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
-  statValue: { color: '#ffe082', fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  statLabel: { color: '#c8e6c9', fontSize: 12, fontWeight: '700' },
-  section: { flex: 1, color: '#e8f5e9', fontWeight: '800', marginTop: 6 },
+  stat: { flexGrow: 1, flexBasis: '30%', backgroundColor: colors.pine, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  statValue: { color: colors.highlight, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  statLabel: { color: colors.subtle, fontSize: 12, fontWeight: '700' },
+  section: { flex: 1, color: colors.subtle, fontWeight: '800', marginTop: 6 },
   regulars: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   regular: { flexGrow: 1, flexBasis: 220, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, padding: 10 },
   regularAvatar: { fontSize: 32 },
@@ -310,31 +311,31 @@ const styles = StyleSheet.create({
   regularName: { color: '#fff', fontWeight: '900' },
   bond: { color: '#a5d6a7', fontSize: 12, fontWeight: '800' },
   bondRival: { color: '#ff8a80' },
-  regularLine: { color: '#c8e6c9', fontSize: 12 },
+  regularLine: { color: colors.subtle, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 },
-  pressed: { opacity: 0.7 },
+  pressed: pressFeedback,
   summary: { flex: 1, gap: 4 },
-  when: { color: '#c8e6c9', fontSize: 12 },
-  hand: { color: '#fff8e1', fontWeight: '800' },
+  when: { color: colors.subtle, fontSize: 12 },
+  hand: { color: colors.light, fontWeight: '800' },
   delta: { color: '#e0f2e9', fontWeight: '900', fontSize: 18, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  plus: { color: '#ffe082' },
+  plus: { color: colors.highlight },
   minus: { color: '#ff8a80' },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  stepText: { color: '#c8e6c9', fontVariant: ['tabular-nums'], textAlign: 'right' },
+  stepText: { color: colors.subtle, fontVariant: ['tabular-nums'], textAlign: 'right' },
   fair: { color: '#a5d6a7', fontSize: 12, alignSelf: 'center' },
-  moveText: { color: '#ffe082', fontSize: 16, fontWeight: '800', alignSelf: 'center' },
+  moveText: { color: colors.highlight, fontSize: 16, fontWeight: '800', alignSelf: 'center' },
   seats: { gap: 8, paddingBottom: 20 },
   review: { backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, padding: 8, gap: 6 },
-  reviewTitle: { color: '#ffe082', fontWeight: '900' },
+  reviewTitle: { color: colors.highlight, fontWeight: '900' },
   reviewHint: { color: '#a5d6a7', fontWeight: '600', fontSize: 12 },
-  reviewText: { color: '#fff8e1', fontSize: 14, fontWeight: '700' },
+  reviewText: { color: colors.light, fontSize: 14, fontWeight: '700' },
   reviewChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   reviewChip: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: 'rgba(255,255,255,0.12)' },
-  reviewChipOn: { backgroundColor: '#ffd54f' },
-  reviewChipText: { color: '#e8f5e9', fontSize: 12, fontWeight: '700' },
-  reviewChipTextOn: { color: '#3e2723' },
+  reviewChipOn: { backgroundColor: colors.gold },
+  reviewChipText: { color: colors.subtle, fontSize: 12, fontWeight: '700' },
+  reviewChipTextOn: { color: colors.ink },
   seat: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 12, padding: 8, borderWidth: 2, borderColor: 'transparent' },
-  seatActing: { borderColor: '#ffd54f' },
+  seatActing: { borderColor: colors.gold },
   seatWon: { backgroundColor: 'rgba(120,20,20,0.45)' },
   seatInfo: { width: 130 },
   seatName: { color: '#fff', fontWeight: '800' },

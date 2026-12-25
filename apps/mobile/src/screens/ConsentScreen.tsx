@@ -3,6 +3,7 @@
  * before any device identifier is generated or personal data is sent.
  * Declining keeps the offline tutorial available.
  */
+import { colors, pressed as pressFeedback } from '../theme';
 import { ArrowUpRight, BookOpen, Check, FileText, Layers, ShieldCheck } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
@@ -116,11 +117,11 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
 const styles = StyleSheet.create({
   offline: { flexDirection: 'row', justifyContent: 'center', gap: 7, alignItems: 'center', minHeight: 40 },
   offlineLabel: { fontWeight: '800', color: '#195a45', flexShrink: 1 },
-  body: { color: '#30463b', fontSize: 14, lineHeight: 22 },
+  body: { color: colors.body, fontSize: 14, lineHeight: 22 },
   documents: { backgroundColor: '#ebefe7', borderRadius: 12, paddingHorizontal: 12 },
   document: { flexDirection: 'row', alignItems: 'center', minHeight: 43, gap: 8, paddingVertical: 6 },
   divider: { borderTopWidth: 1, borderColor: '#d4dfd4' },
-  pressed: { opacity: 0.65 },
+  pressed: pressFeedback,
   link: { flex: 1, fontWeight: '700', color: '#174c39' },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   age: { flexShrink: 1, fontWeight: '700' },

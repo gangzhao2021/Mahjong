@@ -3,6 +3,7 @@
  * (or double-tap, or swipe it upward) to discard (PRD §15). With a mouse,
  * tiles that can be discarded lift slightly on hover.
  */
+import { colors } from '../theme';
 import { rankOf, suitOf, type Suit, type Tile as TileKind } from '@mahjong/engine';
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
@@ -206,6 +207,6 @@ const styles = StyleSheet.create({
   // Hollow, so it reads differently from the solid kong bar without relying on colour.
   receivedMark: { height: 6, borderWidth: 1.5, borderColor: '#4fc3f7', backgroundColor: 'transparent' },
   readyWrap: { position: 'absolute', left: -6, right: -6, alignItems: 'center' },
-  readyMark: { fontSize: 11, fontWeight: '900', color: '#ffe082', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 },
+  readyMark: { fontSize: 11, fontWeight: '900', color: colors.highlight, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 },
   magnifier: { position: 'absolute', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 8 },
 });

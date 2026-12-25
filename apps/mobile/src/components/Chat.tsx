@@ -1,4 +1,5 @@
 /** Speech bubbles at the seats, the chat panel, and the banter setting (PRD §6, §7, §18). */
+import { colors, typography } from '../theme';
 import type { Seat } from '@mahjong/engine';
 import type { BanterLevel, ChatCatalog, ChatEntry, SeatInfo, StickerId } from '@mahjong/protocol';
 import { Ellipsis, MessageCircle, Send, Smile, X } from 'lucide-react-native';
@@ -7,6 +8,8 @@ import type { LocalChatEntry } from '../net/useGame';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { getLocale, T } from '../strings';
 import { bubbleLayout } from './bubbleLayout';
+import { Choices } from './Choices';
+import { formStyles } from './Sheet';
 import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { PopIn } from './PopIn';
@@ -75,7 +78,7 @@ export function SpeechBubbles({
   return (
     <>
       {visible.map((e, index) => (
-        <PopIn key={e.id} from={0.8} style={[styles.bubble, layout.compact && styles.compactBubble, layout.position(((e.seat - mySeat + 4) % 4) as Seat, index)]}>
+        <PopIn key={e.id} style={[styles.bubble, layout.compact && styles.compactBubble, layout.position(((e.seat - mySeat + 4) % 4) as Seat, index)]}>
           <Pressable
             style={styles.bubbleBody}
             accessibilityRole="button"
@@ -160,7 +163,7 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
           onPress={() => setRecipient(t)}
           style={[styles.chip, target === t && styles.chipOn]}
         >
-          <Text style={styles.chipText}>{t === 'table' ? T.toTable : `@${nameOf(t)}`}</Text>
+          <Text style={[styles.chipText, target === t && styles.activeText]}>{t === 'table' ? T.toTable : `@${nameOf(t)}`}</Text>
         </Pressable>
       ))}
     </ScrollView>
@@ -173,7 +176,7 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
   return (
     <View style={[styles.panel, panelEdges, compact && styles.compactPanel]}>
       <View style={styles.panelHeader}>
-        {compact ? recipients : <Text style={styles.panelTitle}>{T.chat}</Text>}
+        {compact ? recipients : <Text accessibilityRole="header" style={styles.panelTitle}>{T.chat}</Text>}
         <Btn icon={X} iconOnly label={T.close} onPress={onClose} />
       </View>
       {!compact && (
@@ -181,7 +184,7 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
           <Text style={styles.banterInlineLabel}>{T.banter}</Text>
           {(['mild', 'spicy', 'quiet'] as BanterLevel[]).map((l) => (
             <Pressable key={l} onPress={() => onBanter(l)} style={[styles.chip, banter === l && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: banter === l }}>
-              <Text style={styles.chipText}>{T.banterLevels[l]}</Text>
+              <Text style={[styles.chipText, banter === l && styles.activeText]}>{T.banterLevels[l]}</Text>
             </Pressable>
           ))}
         </View>
@@ -244,8 +247,8 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
                 <Pressable key={key} onPress={() => setTools(tools === key ? null : key)}
                   accessibilityRole="button" accessibilityState={{ expanded: tools === key }}
                   style={[styles.tool, tools === key && styles.chipOn]}>
-                  <Icon size={16} color="#254d3f" />
-                  <Text style={styles.chipText}>{key === 'stickers' ? T.stickers : T.quickPhrases}</Text>
+                  <Icon size={16} color={tools === key ? colors.light : colors.ink} />
+                  <Text style={[styles.chipText, tools === key && styles.activeText]}>{key === 'stickers' ? T.stickers : T.quickPhrases}</Text>
                 </Pressable>
               );
             })}
@@ -294,14 +297,10 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
 
 export function BanterPicker({ level, onChange }: { level: BanterLevel; onChange(level: BanterLevel): void }) {
   return (
-    <View style={styles.banter}>
-      <Text style={styles.banterLabel}>{T.banter}</Text>
-      <View style={styles.banterRow}>
-        {(['mild', 'spicy', 'quiet'] as BanterLevel[]).map((l) => (
-          <Btn key={l} label={T.banterLevels[l]} primary={level === l} onPress={() => onChange(l)} />
-        ))}
-      </View>
-      <Text style={styles.banterHint}>{T.banterHint[level]}</Text>
+    <View style={formStyles.field}>
+      <Text style={formStyles.label}>{T.banter}</Text>
+      <Choices<BanterLevel> options={['mild', 'spicy', 'quiet']} value={level} label={l => T.banterLevels[l]} onChange={onChange} />
+      <Text style={formStyles.hint}>{T.banterHint[level]}</Text>
     </View>
   );
 }
@@ -318,7 +317,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderWidth: 2,
-    borderColor: '#ffca28',
+    borderColor: colors.gold,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -331,33 +330,34 @@ const styles = StyleSheet.create({
   compactBubble: { paddingHorizontal: 7, paddingVertical: 4 },
   compactText: { fontSize: 13, lineHeight: 16 },
   bubbleName: { color: '#86601a', fontSize: 13 },
-  bubbleText: { lineHeight: 18, color: '#3e2723', fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  bubbleText: { lineHeight: 18, color: colors.ink, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   bubbleSticker: { fontSize: 26 },
   panel: {
     position: 'absolute',
-    backgroundColor: '#fdfaf2',
+    backgroundColor: colors.paper,
     gap: 7,
   },
   compactPanel: { gap: 4 },
   panelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
-  panelTitle: { fontSize: 20, fontWeight: '900', color: '#174437' },
-  log: { flex: 1, minHeight: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#d7e0d5' },
+  panelTitle: { ...typography.title, color: colors.ink },
+  log: { flex: 1, minHeight: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
   messages: { paddingVertical: 8, gap: 8 },
-  emptyLog: { textAlign: 'center', color: '#52645c', paddingVertical: 12 },
-  logRow: { alignSelf: 'flex-start', maxWidth: '92%', paddingHorizontal: 12, paddingVertical: 7, gap: 2, backgroundColor: '#e8eee5', borderRadius: 14, borderTopLeftRadius: 3 },
+  emptyLog: { textAlign: 'center', color: colors.muted, paddingVertical: 12 },
+  logRow: { alignSelf: 'flex-start', maxWidth: '92%', paddingHorizontal: 12, paddingVertical: 7, gap: 2, backgroundColor: colors.soft, borderRadius: 14, borderTopLeftRadius: 3 },
   mine: { alignSelf: 'flex-end', backgroundColor: '#ffedbd', borderTopLeftRadius: 14, borderTopRightRadius: 3 },
   messageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  logName: { flexShrink: 1, fontSize: 13, color: '#315646', fontWeight: '800' },
+  logName: { flexShrink: 1, fontSize: 13, color: colors.body, fontWeight: '800' },
   more: { alignItems: 'center', justifyContent: 'center', width: 32, height: 28 },
-  logLine: { color: '#20382e', fontSize: 15, lineHeight: 21 },
+  logLine: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   report: { color: '#942d20', fontSize: 13, padding: 9, fontWeight: '700' },
   reported: { color: '#41554d', fontSize: 13 },
   lineActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   strip: { flexGrow: 0, flexShrink: 1 },
   chips: { flexDirection: 'row', gap: 5, alignItems: 'center' },
-  chip: { backgroundColor: '#e5ebe3', borderRadius: 12, paddingHorizontal: 11, minHeight: 36, justifyContent: 'center' },
-  chipOn: { backgroundColor: '#ffdf80' },
-  chipText: { fontSize: 13, color: '#214737', fontWeight: '700' },
+  chip: { backgroundColor: colors.soft, borderRadius: 12, paddingHorizontal: 11, minHeight: 36, justifyContent: 'center' },
+  chipOn: { backgroundColor: colors.selected },
+  activeText: { color: colors.light },
+  chipText: { fontSize: 13, color: colors.ink, fontWeight: '700' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   tool: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 36, borderRadius: 12, backgroundColor: '#f3efe3' },
   notice: { color: '#624d24', fontSize: 12 },
@@ -374,10 +374,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     fontSize: 14,
   },
-  banter: { alignItems: 'center', gap: 6 },
   banterInline: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  banterInlineLabel: { color: '#5d4037', fontSize: 12 },
-  banterLabel: { color: '#e8f5e9', fontSize: 14 },
-  banterRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
-  banterHint: { color: '#c8e6c9', fontSize: 12 },
+  banterInlineLabel: { color: colors.muted, fontSize: 12 },
 });

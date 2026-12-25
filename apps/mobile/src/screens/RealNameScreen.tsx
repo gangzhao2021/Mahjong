@@ -1,4 +1,5 @@
 /** Real-name verification and, under 14, a guardian's consent (China build, Appendix D.2). */
+import { colors } from '../theme';
 import type { AccountSummary } from '@mahjong/protocol';
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react-native';
@@ -47,14 +48,14 @@ export function RealNameScreen({ token, guardian = false, onVerified, onLogout }
       <Text style={styles.hint}>{L.hint}</Text>
       <LegalLinks privacyOnly />
       <View style={styles.field}>
-        <Text style={styles.label}>{L.name}</Text>
+        <Text style={formStyles.label}>{L.name}</Text>
         <TextInput style={styles.input} value={name} accessibilityLabel={L.name} editable={!busy}
           onChangeText={(v) => { setName(v); setError(null); }} onBlur={() => setNameTouched(true)}
           autoComplete="off" autoCorrect={false} maxLength={20} />
         {nameTouched && !validName && <Text accessibilityRole="alert" style={formStyles.error}>{T.nameHint}</Text>}
       </View>
       <View style={styles.field}>
-        <Text style={styles.label}>{L.idNumber}</Text>
+        <Text style={formStyles.label}>{L.idNumber}</Text>
         <View style={styles.numberRow}>
           <TextInput
             style={[styles.input, styles.number]} value={idNumber} accessibilityLabel={L.idNumber}
@@ -78,10 +79,9 @@ export function RealNameScreen({ token, guardian = false, onVerified, onLogout }
 
 const styles = StyleSheet.create({
   field: { gap: 6 },
-  label: { fontWeight: '800', color: '#24513f' },
-  hint: { color: '#30463b', lineHeight: 22 },
-  input: { ...formStyles.input, minWidth: 0, minHeight: 44, fontSize: 16, color: '#193e33' },
+  hint: { color: colors.body, lineHeight: 22 },
+  input: { ...formStyles.input, minWidth: 0 },
   numberRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   number: { flex: 1, paddingHorizontal: 8, fontVariant: ['tabular-nums'] },
-  eye: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#e5ebe3', borderRadius: 12 },
+  eye: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.soft, borderRadius: 12 },
 });
