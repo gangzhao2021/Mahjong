@@ -3,12 +3,12 @@
  * before any device identifier is generated or personal data is sent.
  * Declining keeps the offline tutorial available.
  */
-import { BookOpen } from 'lucide-react-native';
+import { ArrowUpRight, BookOpen, Check, FileText, Layers, ShieldCheck } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
-import { Felt } from '../components/Felt';
+import { EntryPage, EntryTitle } from '../components/EntryPage';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { formStyles } from '../components/Sheet';
 import { MIN_AGE, SERVER_HTTP } from '../config';
@@ -26,20 +26,34 @@ export async function loadConsent(): Promise<boolean> {
   }
 }
 
-export const openLegal = (page: 'privacy' | 'terms' | 'sdks') => void Linking.openURL(`${SERVER_HTTP}/legal/${page}?lang=${getLocale()}`).catch(() => undefined);
+const documents = { terms: FileText, privacy: ShieldCheck, sdks: Layers };
+type DocumentName = keyof typeof documents;
 
-export function LegalLinks() {
+export function LegalLinks({ privacyOnly = false }: { privacyOnly?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const open = async (page: DocumentName) => {
+    setFailed(false);
+    try {
+      await Linking.openURL(`${SERVER_HTTP}/legal/${page}?lang=${getLocale()}`);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const pages: DocumentName[] = privacyOnly ? ['privacy'] : ['terms', 'privacy', 'sdks'];
   return (
-    <View style={formStyles.row}>
-      <Text style={styles.link} accessibilityRole="link" onPress={() => openLegal('terms')}>
-        {T.legal.terms}
-      </Text>
-      <Text style={styles.link} accessibilityRole="link" onPress={() => openLegal('privacy')}>
-        {T.legal.privacy}
-      </Text>
-      <Text style={styles.link} accessibilityRole="link" onPress={() => openLegal('sdks')}>
-        {T.legal.sdks}
-      </Text>
+    <View style={styles.documents}>
+      {pages.map((page, i) => {
+        const Icon = documents[page];
+        return (
+          <Pressable key={page} accessibilityRole="link" onPress={() => open(page)}
+            style={({ pressed }) => [styles.document, i > 0 && styles.divider, pressed && styles.pressed]}>
+            <Icon size={18} color="#35634e" />
+            <Text style={styles.link}>{privacyOnly ? T.guardian.policy : T.legal[page]}</Text>
+            <ArrowUpRight size={16} color="#35634e" />
+          </Pressable>
+        );
+      })}
+      {failed && <Text accessibilityRole="alert" style={formStyles.error}>{T.legalError}</Text>}
     </View>
   );
 }
@@ -67,48 +81,51 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
     onAgree();
   };
   return (
-    <Felt>
-      <ScrollView contentContainerStyle={styles.root}>
-        <View style={styles.box}>
-          <Text style={styles.title}>{T.consent.title}</Text>
-          <Text style={styles.body}>{declined ? T.consent.declined : T.consent.body}</Text>
-          <LegalLinks />
-          {global && <LanguagePicker label={false} />}
-          {global && !declined && (
-            <Pressable style={styles.check} onPress={toggleAge} accessibilityRole="checkbox" accessibilityState={{ checked: oldEnough }} hitSlop={8}>
-              <Text style={styles.checkMark}>{oldEnough ? '☑' : '☐'}</Text>
-              <Text style={[styles.body, styles.age]}>{T.consent.ageConfirm(MIN_AGE)}</Text>
-            </Pressable>
-          )}
-          <View style={formStyles.row}>
-            {declined ? (
-              <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
-            ) : (
-              <>
-                <Btn label={T.consent.decline} onPress={() => setDeclined(true)} />
-                <Btn label={T.consent.agree} primary disabled={global && !oldEnough} onPress={agree} />
-              </>
-            )}
+    <EntryPage>
+      <EntryTitle title={T.consent.title} />
+      {global && <LanguagePicker label={false} />}
+      <Text style={styles.body}>{declined ? T.consent.declined : T.consent.body}</Text>
+      <LegalLinks />
+      {global && !declined && (
+        <Pressable style={styles.check} onPress={toggleAge} accessibilityRole="checkbox"
+          accessibilityLabel={T.consent.ageConfirm(MIN_AGE)} accessibilityState={{ checked: oldEnough }}>
+          <View style={[styles.checkMark, oldEnough && styles.checked]}>
+            {oldEnough && <Check size={16} strokeWidth={3} color="#fff" />}
           </View>
-          <Pressable accessibilityRole="button" onPress={onOpenTutorial} style={styles.offline}>
-            <BookOpen size={18} color="#195a45" />
-            <Text style={styles.offlineLabel}>{T.tutorial.offline}</Text>
-          </Pressable>
+          <Text style={[styles.body, styles.age]}>{T.consent.ageConfirm(MIN_AGE)}</Text>
+        </Pressable>
+      )}
+      {declined ? (
+        <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
+      ) : (
+        <View style={styles.actions}>
+          <Btn label={T.consent.decline} onPress={() => setDeclined(true)} />
+          <View style={styles.agree}>
+            <Btn label={T.consent.agree} primary disabled={global && !oldEnough} onPress={agree} />
+          </View>
         </View>
-      </ScrollView>
-    </Felt>
+      )}
+      <Pressable accessibilityRole="button" onPress={onOpenTutorial} style={styles.offline}>
+        <BookOpen size={18} color="#195a45" />
+        <Text style={styles.offlineLabel}>{T.tutorial.offline}</Text>
+      </Pressable>
+    </EntryPage>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  offline: { flexDirection: 'row', gap: 7, alignItems: 'center', minHeight: 40 },
-  offlineLabel: { fontWeight: '800', color: '#195a45' },
-  box: { width: '100%', backgroundColor: 'rgba(253,250,242,0.97)', borderRadius: 16, padding: 16, gap: 10, alignItems: 'center', maxWidth: 560 },
-  title: { fontSize: 22, fontWeight: '800', color: '#3e2723' },
-  body: { color: '#37474f', lineHeight: 22 },
-  link: { color: '#1565c0', textDecorationLine: 'underline' },
-  check: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  age: { flexShrink: 1 },
-  checkMark: { fontSize: 22, color: '#1f6b47' },
+  offline: { flexDirection: 'row', justifyContent: 'center', gap: 7, alignItems: 'center', minHeight: 40 },
+  offlineLabel: { fontWeight: '800', color: '#195a45', flexShrink: 1 },
+  body: { color: '#30463b', fontSize: 14, lineHeight: 22 },
+  documents: { backgroundColor: '#ebefe7', borderRadius: 12, paddingHorizontal: 12 },
+  document: { flexDirection: 'row', alignItems: 'center', minHeight: 43, gap: 8, paddingVertical: 6 },
+  divider: { borderTopWidth: 1, borderColor: '#d4dfd4' },
+  pressed: { opacity: 0.65 },
+  link: { flex: 1, fontWeight: '700', color: '#174c39' },
+  check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  age: { flexShrink: 1, fontWeight: '700' },
+  checkMark: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: '#23604a', alignItems: 'center', justifyContent: 'center' },
+  checked: { backgroundColor: '#23604a' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  agree: { flex: 1 },
 });

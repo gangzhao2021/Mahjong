@@ -1,10 +1,13 @@
 /** Real-name verification and, under 14, a guardian's consent (China build, Appendix D.2). */
 import type { AccountSummary } from '@mahjong/protocol';
 import { useState } from 'react';
-import { Linking, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Eye, EyeOff } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { formStyles } from '../components/Sheet';
-import { SERVER_HTTP } from '../config';
+import { idFormat } from '../auth/fields';
+import { EntryPage, EntryTitle } from '../components/EntryPage';
+import { LegalLinks } from './ConsentScreen';
 import { api, ApiError } from '../net/api';
 import { T } from '../strings';
 
@@ -15,13 +18,23 @@ export function RealNameScreen({ token, guardian = false, onVerified, onLogout }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [visible, setVisible] = useState(false);
+  const [nameTouched, setNameTouched] = useState(false);
+  const [idTouched, setIdTouched] = useState(false);
+  const validName = name.trim().length >= 2;
+  const validId = idFormat(idNumber);
+  const EyeIcon = visible ? EyeOff : Eye;
+
   const submit = async () => {
+    if (!validName || !validId || busy) return;
+    setVisible(false);
     setBusy(true);
     setError(null);
     try {
-      onVerified((await (guardian ? api.guardianConsent : api.realName)(token, name, idNumber)).account);
+      onVerified((await (guardian ? api.guardianConsent : api.realName)(token, name.trim(), idNumber.toUpperCase())).account);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'guardianNotAdult') setError(T.guardian.notAdult);
+      if (e instanceof ApiError && e.code === 'network') setError(T.loginErrors.network);
+      else if (e instanceof ApiError && e.code === 'guardianNotAdult') setError(T.guardian.notAdult);
       else setError(e instanceof ApiError && e.code === 'invalidIdNumber' ? L.invalid : L.failed);
     } finally {
       setBusy(false);
@@ -29,30 +42,46 @@ export function RealNameScreen({ token, guardian = false, onVerified, onLogout }
   };
 
   return (
-    <View style={styles.root}>
-      <View style={styles.box}>
-        <Text style={styles.title}>{L.title}</Text>
-        <Text style={formStyles.hint}>{L.hint}</Text>
-        {guardian && (
-          <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(`${SERVER_HTTP}/legal/privacy`)}>
-            {T.guardian.policy}
-          </Text>
-        )}
-        <TextInput style={formStyles.input} value={name} onChangeText={setName} placeholder={L.name} maxLength={20} />
-        <TextInput style={formStyles.input} value={idNumber} onChangeText={setIdNumber} placeholder={L.idNumber} maxLength={18} autoCapitalize="characters" />
-        {error && <Text style={formStyles.error}>{error}</Text>}
-        <View style={formStyles.row}>
-          <Btn label={T.logout} onPress={onLogout} />
-          <Btn label={L.submit} primary disabled={busy || name.trim().length < 2 || idNumber.length !== 18} onPress={submit} />
-        </View>
+    <EntryPage>
+      <EntryTitle title={L.title} />
+      <Text style={styles.hint}>{L.hint}</Text>
+      <LegalLinks privacyOnly />
+      <View style={styles.field}>
+        <Text style={styles.label}>{L.name}</Text>
+        <TextInput style={styles.input} value={name} accessibilityLabel={L.name} editable={!busy}
+          onChangeText={(v) => { setName(v); setError(null); }} onBlur={() => setNameTouched(true)}
+          autoComplete="off" autoCorrect={false} maxLength={20} />
+        {nameTouched && !validName && <Text accessibilityRole="alert" style={formStyles.error}>{T.nameHint}</Text>}
       </View>
-    </View>
+      <View style={styles.field}>
+        <Text style={styles.label}>{L.idNumber}</Text>
+        <View style={styles.numberRow}>
+          <TextInput
+            style={[styles.input, styles.number]} value={idNumber} accessibilityLabel={L.idNumber}
+            onChangeText={(v) => { setIdNumber(v); setError(null); }}
+            onBlur={() => { setIdTouched(true); setVisible(false); }}
+            editable={!busy} secureTextEntry={!visible} autoComplete="off" autoCorrect={false} autoCapitalize="characters" maxLength={18}
+          />
+          <Pressable style={styles.eye} onPress={() => setVisible(!visible)} disabled={busy}
+            accessibilityRole="button" accessibilityLabel={visible ? T.hideId : T.showId}>
+            <EyeIcon size={20} color="#285945" />
+          </Pressable>
+        </View>
+        <Text style={idTouched && !validId ? formStyles.error : formStyles.hint}>{T.idHint}</Text>
+      </View>
+      {error && <Text accessibilityRole="alert" style={formStyles.error}>{error}</Text>}
+      <Btn label={busy ? T.verifying : L.submit} primary disabled={busy || !validName || !validId} onPress={submit} />
+      <Btn label={T.logout} disabled={busy} onPress={onLogout} />
+    </EntryPage>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1f6b47', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  box: { backgroundColor: '#fdfaf2', borderRadius: 16, padding: 18, gap: 10, width: '100%', maxWidth: 420 },
-  title: { fontSize: 18, fontWeight: '800', color: '#3e2723' },
-  link: { color: '#1565c0', textDecorationLine: 'underline' },
+  field: { gap: 6 },
+  label: { fontWeight: '800', color: '#24513f' },
+  hint: { color: '#30463b', lineHeight: 22 },
+  input: { ...formStyles.input, minWidth: 0, minHeight: 44, fontSize: 16, color: '#193e33' },
+  numberRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  number: { flex: 1, paddingHorizontal: 8, fontVariant: ['tabular-nums'] },
+  eye: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#e5ebe3', borderRadius: 12 },
 });
