@@ -14,7 +14,8 @@ import { ChatPanel, SpeechBubbles } from '../components/Chat';
 import { arrangeHand, PlayerHand, type HandTile } from '../components/PlayerHand';
 import { PopIn } from '../components/PopIn';
 import { ResultPanel } from '../components/ResultPanel';
-import { Felt, useOverlayEdges } from '../components/Felt';
+import { Sheet } from '../components/Sheet';
+import { Felt } from '../components/Felt';
 import { useBackPress } from '../components/useBackPress';
 import { HandWarnings, InsightPanel, TileTracker } from '../components/Insight';
 import { handTileWidth } from '../game/handLayout';
@@ -540,7 +541,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       {trackerOpen && <TileTracker view={view} onClose={() => setTrackerOpen(false)} />}
       {autoOpen && <AutoMenu auto={auto} onClose={() => setAutoOpen(false)} />}
       {moreOpen && (
-        <Pressable style={styles.autoBackdrop} onPress={closeMore} accessibilityRole="button">
+        <Pressable style={styles.autoBackdrop} accessibilityLabel={T.close} onPress={closeMore} accessibilityRole="button">
           <View style={[styles.autoMenu, styles.moreMenu]}>
             {menuExtras(closeMore)}
             {leaveButton(closeMore)}
@@ -564,18 +565,15 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
 
 /** Rendered inside the table's Felt, whose inset the overlay edges depend on. */
 function LeaveDialog({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): void }) {
-  const edges = useOverlayEdges();
   return (
-    <View style={[styles.modalBackdrop, edges]}>
-      <View style={styles.modal}>
-        <Text style={styles.modalTitle}>{T.leaveConfirmTitle}</Text>
-        <Text style={styles.modalBody}>{T.leaveConfirmBody}</Text>
-        <View style={styles.modalButtons}>
-          <Btn label={T.cancel} onPress={onCancel} />
-          <Btn label={T.confirm} danger onPress={onConfirm} />
-        </View>
+    <Sheet title={T.leaveConfirmTitle} width={380} footer={
+      <View style={styles.modalButtons}>
+        <Btn label={T.cancel} onPress={onCancel} />
+        <Btn label={T.leave} danger onPress={onConfirm} />
       </View>
-    </View>
+    }>
+      <Text style={styles.modalBody}>{T.leaveConfirmBody}</Text>
+    </Sheet>
   );
 }
 
@@ -588,7 +586,7 @@ function AutoMenu({ auto, onClose }: { auto: AutoSettings; onClose(): void }) {
     </View>
   );
   return (
-    <Pressable style={styles.autoBackdrop} onPress={onClose} accessibilityRole="button">
+    <Pressable style={styles.autoBackdrop} accessibilityLabel={T.close} onPress={onClose} accessibilityRole="button">
       <Pressable style={styles.autoMenu} onPress={() => undefined}>
         {row('win', T.autoWin)}
         {row('noClaims', T.autoNoClaims)}
@@ -857,16 +855,8 @@ const styles = StyleSheet.create({
   },
   bannerText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   chatLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  modalBackdrop: {
-    position: 'absolute',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modal: { backgroundColor: '#fff', borderRadius: 14, padding: 18, width: 340, maxWidth: '90%', gap: 10 },
-  modalTitle: { fontSize: 17, fontWeight: '800' },
-  modalBody: { color: '#455a64' },
-  modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  modalBody: { color: '#374d44', fontSize: 15, lineHeight: 23 },
+  modalButtons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 },
 });
 
 /** The tiles an expert would swap away, as hand items (empty outside the swap decision). */

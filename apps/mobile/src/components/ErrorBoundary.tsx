@@ -1,6 +1,6 @@
 /** Catches render crashes, reports them, and offers a way back instead of a blank screen. */
 import { Component, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { reportError } from '../net/crash';
 import { T } from '../strings';
 import { Btn } from './ActionBar';
@@ -19,17 +19,21 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <View style={styles.root}>
-        <Text style={styles.title}>{T.crashTitle}</Text>
-        <Text style={styles.text}>{T.crashText}</Text>
-        <Btn label={T.crashRetry} primary onPress={() => this.setState({ failed: false })} />
-      </View>
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <View style={styles.panel}>
+          <Text accessibilityRole="alert" style={styles.title}>{T.crashTitle}</Text>
+          <Text style={styles.text}>{T.crashText}</Text>
+          <Btn label={T.crashRetry} primary onPress={() => this.setState({ failed: false })} />
+        </View>
+      </ScrollView>
     );
   }
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: '#1f6b47', padding: 24 },
-  title: { fontSize: 22, fontWeight: '800', color: '#fff8e1' },
-  text: { color: '#c8e6c9', textAlign: 'center' },
+  root: { flex: 1, backgroundColor: '#113c31' },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  panel: { width: '100%', maxWidth: 380, gap: 14, borderRadius: 18, backgroundColor: '#fdfaf2', padding: 20 },
+  title: { fontSize: 22, fontWeight: '800', color: '#143e32', textAlign: 'center' },
+  text: { color: '#42574d', lineHeight: 22, textAlign: 'center' },
 });

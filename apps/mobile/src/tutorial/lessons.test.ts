@@ -2,6 +2,7 @@ import { chooseSwap } from '@mahjong/ai-play';
 import { legalActions, SUITS, suitOf, viewFor, type HandState } from '@mahjong/engine';
 import { describe, expect, it } from 'vitest';
 import { LESSONS, type Intent } from './lessons';
+import { completedLessons } from './progress';
 import { autoPlay, playerCanAct, tryPlayerMove } from './runner';
 
 /** Every move the player could make right now. */
@@ -73,5 +74,16 @@ describe('swap suggestion in the tutorial', () => {
     const state = lesson.setup();
     const pick = chooseSwap(viewFor(state, 0), 'expert', () => 0.5);
     expect([...pick].sort((a, b) => a - b)).toEqual([19, 22, 25]);
+  });
+});
+
+describe('saved tutorial progress', () => {
+  it('keeps each current lesson once, in menu order', () => {
+    const ids = LESSONS.map(l => l.id);
+    expect(completedLessons([ids[1], 'removed', ids[0], null, ids[0]])).toEqual(ids.slice(0, 2));
+  });
+
+  it('ignores malformed records', () => {
+    for (const value of [null, {}, 4, LESSONS[0].id]) expect(completedLessons(value)).toEqual([]);
   });
 });

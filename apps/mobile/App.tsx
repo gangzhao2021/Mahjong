@@ -167,6 +167,7 @@ function Main() {
     4500,
   );
 
+  const offline = (!info && configFailed) || (!!token && !game.account && game.status === 'offline');
   let screen: React.ReactNode;
   if (SHOW_TILE_GALLERY) {
     screen = <TileGallery />;
@@ -185,8 +186,8 @@ function Main() {
         <TileFan width={48} />
         <Text style={styles.splashTitle}>{T.brand}</Text>
         <ActivityIndicator color="#ffe082" />
-        <Text accessibilityLiveRegion="polite" style={styles.splashText}>{!info && configFailed ? T.offline : T.connecting}</Text>
-        {consented && !info && configFailed && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
+        <Text accessibilityLiveRegion="polite" style={styles.splashText}>{offline ? T.offline : T.connecting}</Text>
+        {consented && offline && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
       </Felt>
     );
   } else if (!token) {
@@ -219,6 +220,7 @@ function Main() {
     );
   }
 
+  const reconnecting = !!token && !!game.account && game.status !== 'online' && !tutorialOpen;
   const toast = errorToast ?? chatToast ?? startToast ?? friendToast ?? noticeToast ?? breakToast ?? rewardToast ?? (game.leftReason ? T.startRejected[game.leftReason] : null);
   return (
     <View style={styles.root}>
@@ -246,14 +248,15 @@ function Main() {
           <Btn label={T.ok} primary onPress={game.dismissPendingResult} />
         </Sheet>
       )}
-      {toast && (
+      {(toast || reconnecting) && (
         <View pointerEvents="none" style={[styles.toast, { top: TOAST_TOP + insets.top }]}>
-          <Text style={styles.toastText}>{toast}</Text>
-        </View>
-      )}
-      {token && game.account && game.status !== 'online' && (
-        <View pointerEvents="none" style={[styles.toast, { top: TOAST_TOP + insets.top }]}>
-          <Text style={styles.toastText}>{T.reconnecting}</Text>
+          {reconnecting && (
+            <View style={styles.connection}>
+              <ActivityIndicator color="#ffe082" />
+              <Text accessibilityLiveRegion="polite" style={styles.toastText}>{T.reconnecting}</Text>
+            </View>
+          )}
+          {toast && <Text accessibilityLiveRegion="polite" style={styles.toastText}>{toast}</Text>}
         </View>
       )}
     </View>
@@ -264,16 +267,17 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#1f6b47' },
   splash: { alignItems: 'center', justifyContent: 'center', gap: 12 },
   splashTitle: { fontSize: 30, fontWeight: '900', color: '#fff8e1' },
-  splashText: { color: '#c8e6c9' },
+  splashText: { color: '#d7efdc', textAlign: 'center', paddingHorizontal: 16 },
   big: { fontSize: 22, fontWeight: '800', color: '#3e2723' },
   toast: {
     position: 'absolute',
     alignSelf: 'center',
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    gap: 6, alignItems: 'center', backgroundColor: 'rgba(10,32,26,0.96)',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
     maxWidth: '80%',
   },
-  toastText: { color: '#fff' },
+  connection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toastText: { flexShrink: 1, color: '#fff', textAlign: 'center', lineHeight: 20 },
 });
