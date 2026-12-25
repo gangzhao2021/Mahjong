@@ -1,7 +1,11 @@
 /** 好友房: open a room or join one by its 6-digit number, then wait for friends until the host starts. */
-import { AI_LEVELS, type AiLevel, type FriendRoomInfo } from '@mahjong/protocol';
+import type { AiLevel, FriendRoomInfo } from '@mahjong/protocol';
+import { Share2, UserRoundPlus } from 'lucide-react-native';
+import { Choices } from '../components/Choices';
+import { AiPicker, RoomOptions } from '../components/RoomOptions';
+import { roomCode } from '../game/roomInput';
 import { useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { formStyles, Sheet } from '../components/Sheet';
 import { shareInvite } from '../net/invite';
@@ -17,47 +21,41 @@ export interface FriendActions {
 
 /** Before joining: create a room, or type a friend's room number. */
 export function FriendRoomEntrySheet({ maxHands, actions, onClose }: { maxHands: number; actions: FriendActions; onClose(): void }) {
-  const [hands, setHands] = useState(4);
+  const [hands, setHands] = useState(Math.min(4, maxHands));
   const [xueliu, setXueliu] = useState(false);
   const [aiLevel, setAiLevel] = useState<AiLevel | null>(null);
   const [code, setCode] = useState('');
-  const valid = /^\d{6}$/.test(code);
+  const [joining, setJoining] = useState(false);
+  const number = roomCode(code);
+  const submit = joining ? (
+    <Btn label={T.friend.join} primary disabled={!number} onPress={() => number && actions.join(number)} />
+  ) : (
+    <Btn label={T.friend.create} primary onPress={() => actions.create(hands, xueliu, aiLevel)} />
+  );
   return (
-    <Sheet title={T.friend.title} onClose={onClose} width={460}>
+    <Sheet title={T.friend.title} onClose={onClose} width={460} footer={submit}>
+      <Choices<boolean> options={[false, true]} value={joining} label={(join) => join ? T.joinRoom : T.friend.createTitle} onChange={setJoining} />
       <Text style={formStyles.hint}>{T.friend.intro}</Text>
-      <Text style={styles.section}>{T.friend.createTitle}</Text>
-      <View style={formStyles.row}>
-        <Text style={formStyles.label}>{T.hands}</Text>
-        <Btn label="−" onPress={() => setHands((h) => Math.max(1, h - 1))} />
-        <Text style={styles.stepper}>{hands}</Text>
-        <Btn label="+" onPress={() => setHands((h) => Math.min(maxHands, h + 1))} />
-      </View>
-      <View style={formStyles.switchRow}>
-        <Switch value={xueliu} onValueChange={setXueliu} />
-        <Text style={[formStyles.label, formStyles.switchLabel]}>{T.rules.xueliu}</Text>
-      </View>
-      {/* For the AIs that fill empty seats */}
-      <View style={formStyles.row}>
-        <Text style={formStyles.label}>{T.aiDifficulty}</Text>
-        {([null, ...AI_LEVELS] as (AiLevel | null)[]).map((level) => (
-          <Btn key={level ?? 'mixed'} label={level ? T.aiLevels[level] : T.aiMixed} primary={aiLevel === level} onPress={() => setAiLevel(level)} />
-        ))}
-      </View>
-      {/* Create comes after every option, so none is skipped on the way */}
-      <Btn label={T.friend.create} primary onPress={() => actions.create(hands, xueliu, aiLevel)} />
-      <Text style={styles.section}>{T.friend.joinTitle}</Text>
-      <View style={formStyles.row}>
-        <TextInput
-          style={[formStyles.input, styles.code]}
-          value={code}
-          onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
-          keyboardType="number-pad"
-          placeholder="123456"
-          maxLength={6}
-          accessibilityLabel={T.friend.joinTitle}
-        />
-        <Btn label={T.friend.join} primary={valid} disabled={!valid} onPress={() => actions.join(code)} />
-      </View>
+      {joining ? (
+        <>
+          <Text style={formStyles.label}>{T.friend.joinTitle}</Text>
+          <TextInput
+            style={[formStyles.input, styles.code]}
+            value={code}
+            onChangeText={setCode}
+            keyboardType="number-pad"
+            placeholder="123456"
+            accessibilityLabel={T.friend.roomNumber}
+            onSubmitEditing={() => number && actions.join(number)}
+          />
+          {!!code && !number && <Text style={formStyles.error}>{T.wrongCode}</Text>}
+        </>
+      ) : (
+        <>
+          <RoomOptions hands={hands} maxHands={maxHands} setHands={setHands} xueliu={xueliu} setXueliu={setXueliu} />
+          <AiPicker value={aiLevel} onChange={setAiLevel} />
+        </>
+      )}
     </Sheet>
   );
 }
@@ -71,72 +69,76 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
     setShareNote(outcome === 'copied' ? T.friend.copied : outcome === 'failed' ? T.friend.shareFailed : null);
   };
   const seats = Array.from({ length: room.maxPlayers }, (_, i) => room.members[i] ?? null);
+  const { height, width } = useWindowDimensions();
+  const compact = height < 430 && width >= 480;
+  const start = (
+    <View style={[styles.buttons, compact && styles.inline]}>
+      {isHost && room.members.length < 2 ? (
+        <Text style={styles.waiting}>{T.friend.needFriend}</Text>
+      ) : isHost && room.members.length < room.maxPlayers ? (
+        <>
+          {/* Not a full table: fill with AI, or play just the friends present (两房) */}
+          <Btn label={T.friend.startWithAi} onPress={() => actions.start(true)} />
+          <Btn label={T.friend.startJustUs(room.members.length)} primary onPress={() => actions.start(false)} />
+        </>
+      ) : isHost ? (
+        <Btn label={T.friend.start} primary onPress={() => actions.start(true)} />
+      ) : (
+        <Text style={styles.waiting}>{T.friend.waitingHost}</Text>
+      )}
+    </View>
+  );
   return (
-    <Sheet title={T.friend.waitingTitle} width={480}>
-      <View style={styles.codeBox}>
+    <Sheet title={T.friend.waitingTitle} width={480} footer={start}
+      headerAction={<Btn label={T.friend.leave} onPress={actions.leave} />}>
+      <View style={[styles.codeBox, compact && styles.inline]}>
         <Text style={styles.codeLabel}>{T.friend.roomNumber}</Text>
         <Text style={styles.codeBig} selectable>
           {room.code}
         </Text>
-        <Text style={formStyles.hint}>{T.friend.shareHint}</Text>
-        <Btn label={T.friend.share} primary onPress={share} />
+        {!compact && <Text style={styles.shareHint}>{T.friend.shareHint}</Text>}
+        <Btn icon={Share2} label={T.friend.share} primary onPress={share} />
         {shareNote && <Text style={styles.note}>{shareNote}</Text>}
       </View>
+      <Text style={styles.summary}>
+        {room.members.length} / {room.maxPlayers} · {T.friend.rules(room.handsPerGame, T.modeName(room.xueliu))}
+        {room.members.length < room.maxPlayers && room.aiLevel ? ` · ${T.aiDifficulty} ${T.aiLevels[room.aiLevel]}` : ''}
+      </Text>
       <View style={styles.members}>
         {seats.map((m, i) => (
-          <View key={i} style={[styles.member, !m && styles.empty]}>
-            <Text style={styles.avatar}>{m ? m.avatar : '🤖'}</Text>
+          <View key={i} style={[styles.member, compact && styles.smallMember, !m && styles.empty]}>
+            {m ? <Text style={styles.avatar}>{m.avatar}</Text> : <UserRoundPlus size={24} color="#648075" />}
             <Text style={styles.name} numberOfLines={1}>
-              {m ? m.name : T.friend.aiFill}
+              {m ? m.name : T.friend.openSeat}
             </Text>
-            {m && (
+            {m && (m.isHost || m.playerId === myId || !m.online) && (
               <Text style={styles.tag}>
-                {m.isHost ? `👑 ${T.friend.host}` : ''}
-                {m.playerId === myId ? ` ${T.me}` : ''}
-                {!m.online ? ` · ${T.friend.offline}` : ''}
+                {[m.isHost && T.friend.host, m.playerId === myId && T.me, !m.online && T.friend.offline].filter(Boolean).join(' ')}
               </Text>
             )}
           </View>
         ))}
-      </View>
-      <Text style={formStyles.hint}>
-        {T.friend.rules(room.handsPerGame, T.modeName(room.xueliu))}
-        {room.aiLevel ? ` · ${T.aiDifficulty} ${T.aiLevels[room.aiLevel]}` : ''}
-      </Text>
-      <View style={styles.buttons}>
-        <Btn label={T.friend.leave} onPress={actions.leave} />
-        {isHost && room.members.length < 2 ? (
-          <Btn label={T.friend.needFriend} disabled onPress={() => undefined} />
-        ) : isHost && room.members.length < room.maxPlayers ? (
-          <>
-            {/* Not a full table: fill with AI, or play just the friends present (两房) */}
-            <Btn label={T.friend.startWithAi} onPress={() => actions.start(true)} />
-            <Btn label={T.friend.startJustUs(room.members.length)} primary onPress={() => actions.start(false)} />
-          </>
-        ) : isHost ? (
-          <Btn label={T.friend.start} primary onPress={() => actions.start(true)} />
-        ) : (
-          <Text style={styles.waiting}>{T.friend.waitingHost}</Text>
-        )}
       </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { fontWeight: '900', color: '#4e342e', marginTop: 4 },
-  stepper: { fontSize: 18, fontWeight: '800', minWidth: 30, textAlign: 'center' },
-  code: { width: 140, fontSize: 20, letterSpacing: 4, textAlign: 'center' },
-  codeBox: { alignItems: 'center', gap: 2, backgroundColor: '#fff3e0', borderRadius: 12, paddingVertical: 8 },
-  codeLabel: { color: '#6d4c41', fontSize: 12, fontWeight: '700' },
-  codeBig: { fontSize: 34, fontWeight: '900', letterSpacing: 8, color: '#bf360c', fontVariant: ['tabular-nums'] },
-  members: { flexDirection: 'row', gap: 8 },
-  note: { color: '#2e7d32', fontSize: 12, fontWeight: '700' },
-  member: { flex: 1, alignItems: 'center', gap: 2, backgroundColor: '#eceff1', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 4 },
-  empty: { opacity: 0.5 },
-  avatar: { fontSize: 26 },
-  name: { fontWeight: '800', color: '#37474f', fontSize: 13 },
-  tag: { fontSize: 11, color: '#6d4c41' },
-  buttons: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 },
-  waiting: { color: '#6d4c41', fontWeight: '700' },
+  code: { fontSize: 24, fontWeight: '800', letterSpacing: 5, textAlign: 'center', color: '#164235' },
+  codeBox: { alignItems: 'center', gap: 5, backgroundColor: '#123e32', borderRadius: 14, padding: 12 },
+  codeLabel: { color: '#e7f4eb', fontSize: 13, fontWeight: '700' },
+  codeBig: { fontSize: 32, fontWeight: '900', letterSpacing: 6, color: '#ffe082', fontVariant: ['tabular-nums'] },
+  shareHint: { color: '#d0ead9', fontSize: 12, textAlign: 'center', marginBottom: 4 },
+  summary: { color: '#214738', fontWeight: '800', textAlign: 'center' },
+  members: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  note: { color: '#ffe082', fontSize: 12, fontWeight: '700' },
+  member: { flexGrow: 1, flexBasis: '45%', justifyContent: 'center', alignItems: 'center', gap: 2, backgroundColor: '#deeee4', borderRadius: 12, padding: 8 },
+  smallMember: { flexBasis: '21%', padding: 4 },
+  empty: { backgroundColor: '#eeefe9', borderWidth: 1, borderStyle: 'dashed', borderColor: '#abbdb2' },
+  avatar: { fontSize: 24 },
+  name: { fontWeight: '800', color: '#244537', fontSize: 14, maxWidth: '100%' },
+  tag: { fontSize: 12, color: '#39604d', textAlign: 'center' },
+  buttons: { gap: 8 },
+  inline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  waiting: { color: '#52645c', textAlign: 'center', fontWeight: '700' },
 });

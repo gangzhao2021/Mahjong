@@ -6,6 +6,9 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDi
 import { Btn } from '../components/ActionBar';
 import { MuteButton } from '../components/MuteButton';
 import { Felt } from '../components/Felt';
+import { Choices } from '../components/Choices';
+import { AiPicker, RoomOptions } from '../components/RoomOptions';
+import { roomBase } from '../game/roomInput';
 import { formStyles, Sheet } from '../components/Sheet';
 import { SettingsSheet } from './SettingsSheet';
 import { updateSettings, useSettings } from '../settings';
@@ -334,59 +337,52 @@ function aiMixKind(skill: TableInfo['aiSkill']): string {
 function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerInfo; balance: number; onClose(): void; onCreate(o: GameOptions): void }) {
   const maxBase = Math.max(0, Math.min(Math.floor(balance * info.privateRoom.maxBaseRatio), info.privateRoom.maxBase));
   const [base, setBase] = useState(String(Math.min(10, maxBase)));
-  const [hands, setHands] = useState(4);
+  const [hands, setHands] = useState(Math.min(4, info.privateRoom.maxHands));
   const [rules, setRules] = useState<PrivateRules>(DEFAULT_RULES);
   const [aiLevel, setAiLevel] = useState<AiLevel | null>(null);
-  const baseNum = Number(base);
-  const valid = Number.isInteger(baseNum) && baseNum >= 0 && baseNum <= maxBase;
-  const toggle = (key: 'huanSanZhang' | 'callTransfer' | 'xueliu' | 'yaoJiu' | 'menQingZhongZhang' | 'jiaXinWu') => setRules((r) => ({ ...r, [key]: !r[key] }));
+  const baseNum = roomBase(base, maxBase);
+  const [expanded, setExpanded] = useState(false);
+  const extras = ['yaoJiu', 'menQingZhongZhang', 'jiaXinWu'] as const;
+  const toggle = (key: 'huanSanZhang' | 'callTransfer' | 'yaoJiu' | 'menQingZhongZhang' | 'jiaXinWu') => setRules((r) => ({ ...r, [key]: !r[key] }));
 
+  const create = (
+    <Btn
+      label={T.privateCreate}
+      primary
+      disabled={baseNum === null}
+      onPress={() => {
+        if (baseNum !== null) onCreate({ private: { baseScore: baseNum, handsPerGame: hands, rules }, ...(baseNum === 0 && aiLevel ? { aiLevel } : {}) });
+      }}
+    />
+  );
   return (
-    <Sheet title={T.privateRoom} onClose={onClose}>
-      <View style={formStyles.row}>
-        <Text style={formStyles.label}>{T.baseScore}</Text>
-        <TextInput style={formStyles.input} value={base} onChangeText={(v) => setBase(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={7} />
+    <Sheet title={T.privateRoom} onClose={onClose} footer={create}>
+      <View style={styles.baseRow}>
+        <Text style={styles.roomTitle}>{T.baseScore}</Text>
+        <TextInput style={[formStyles.input, styles.base]} value={base} onChangeText={setBase} keyboardType="number-pad" accessibilityLabel={T.baseScore} />
       </View>
-      <Text style={[formStyles.hint, !valid && formStyles.error]}>{T.maxBaseHint(maxBase)}</Text>
-      <View style={formStyles.row}>
-        <Text style={formStyles.label}>{T.hands}</Text>
-        <Btn label="−" onPress={() => setHands((h) => Math.max(1, h - 1))} />
-        <Text style={styles.stepper}>{hands}</Text>
-        <Btn label="+" onPress={() => setHands((h) => Math.min(info.privateRoom.maxHands, h + 1))} />
-      </View>
-      <View style={formStyles.row}>
-        <Text style={formStyles.label}>{T.rules.maxFan}</Text>
-        {[3, 4, 5, 6].map((n) => (
-          <Btn key={n} label={`${n}`} primary={rules.maxFan === n} onPress={() => setRules((r) => ({ ...r, maxFan: n }))} />
-        ))}
-      </View>
+      <Text style={[formStyles.hint, baseNum === null && formStyles.error]}>
+        {base.length ? T.maxBaseHint(maxBase) : T.baseRequired}
+      </Text>
+      {baseNum === 0 && <AiPicker value={aiLevel} onChange={setAiLevel} />}
+      <RoomOptions hands={hands} maxHands={info.privateRoom.maxHands} setHands={setHands} xueliu={rules.xueliu}
+        setXueliu={(xueliu) => setRules((r) => ({ ...r, xueliu }))} />
+      <Text style={styles.roomTitle}>{T.rules.maxFan}</Text>
+      <Choices options={[3, 4, 5, 6]} label={String} value={rules.maxFan} onChange={(maxFan) => setRules((r) => ({ ...r, maxFan }))} />
       <RuleSwitch label={T.rules.huanSanZhang} value={rules.huanSanZhang} onChange={() => toggle('huanSanZhang')} />
-      <RuleSwitch label={T.rules.xueliu} value={rules.xueliu} onChange={() => toggle('xueliu')} />
       <RuleSwitch label={T.rules.callTransfer} value={rules.callTransfer} onChange={() => toggle('callTransfer')} />
       <RuleSwitch
         label={T.rules.selfDrawFan}
         value={rules.selfDrawBonus === 'fan'}
         onChange={() => setRules((r) => ({ ...r, selfDrawBonus: r.selfDrawBonus === 'fan' ? 'base' : 'fan' }))}
       />
-      {/* Chengdu extras some tables play with */}
-      <RuleSwitch label={T.rules.yaoJiu} value={!!rules.yaoJiu} onChange={() => toggle('yaoJiu')} />
-      <RuleSwitch label={T.rules.menQingZhongZhang} value={!!rules.menQingZhongZhang} onChange={() => toggle('menQingZhongZhang')} />
-      <RuleSwitch label={T.rules.jiaXinWu} value={!!rules.jiaXinWu} onChange={() => toggle('jiaXinWu')} />
-      {/* With no coins at stake the player picks how strong the AI is */}
-      {baseNum === 0 && (
-        <View style={formStyles.row}>
-          <Text style={formStyles.label}>{T.aiDifficulty}</Text>
-          {([null, ...AI_LEVELS] as (AiLevel | null)[]).map((level) => (
-            <Btn key={level ?? 'mixed'} label={level ? T.aiLevels[level] : T.aiMixed} primary={aiLevel === level} onPress={() => setAiLevel(level)} />
-          ))}
-        </View>
-      )}
-      <Btn
-        label={T.privateCreate}
-        primary
-        disabled={!valid}
-        onPress={() => onCreate({ private: { baseScore: baseNum, handsPerGame: hands, rules }, ...(baseNum === 0 && aiLevel ? { aiLevel } : {}) })}
-      />
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.extraRules}>
+        <Text style={styles.roomTitle}>{T.extraRules} · {extras.filter((key) => rules[key]).length} / {extras.length}</Text>
+        <ChevronRight color="#214738" size={18} style={{ transform: [{ rotate: expanded ? '90deg' : '0deg' }] }} />
+      </Pressable>
+      {expanded && extras.map((key) => (
+        <RuleSwitch key={key} label={T.rules[key]} value={!!rules[key]} onChange={() => toggle(key)} />
+      ))}
     </Sheet>
   );
 }
@@ -394,8 +390,10 @@ function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerIn
 function RuleSwitch({ label, value, onChange }: { label: string; value: boolean; onChange(): void }) {
   return (
     <View style={formStyles.switchRow}>
+      <Pressable accessible={false} onPress={onChange} style={styles.ruleLabel}>
+        <Text style={formStyles.label}>{label}</Text>
+      </Pressable>
       <Switch accessibilityLabel={label} value={value} onValueChange={onChange} />
-      <Text style={[formStyles.label, formStyles.switchLabel]}>{label}</Text>
     </View>
   );
 }
@@ -524,5 +522,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.76 },
   pressed: { transform: [{ scale: 0.97 }] },
   short: { color: '#ffab91' },
-  stepper: { fontSize: 18, fontWeight: '800', minWidth: 30, textAlign: 'center' },
+  baseRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  base: { minWidth: 96, width: 132, textAlign: 'center', fontSize: 17, fontWeight: '800', color: '#214738' },
+  roomTitle: { flexGrow: 1, color: '#214738', fontWeight: '800' },
+  extraRules: { flexDirection: 'row', minHeight: 44, paddingHorizontal: 10, backgroundColor: '#e5ebe3', borderRadius: 10, alignItems: 'center' },
+  ruleLabel: { flex: 1, justifyContent: 'center', minHeight: 38 },
 });
