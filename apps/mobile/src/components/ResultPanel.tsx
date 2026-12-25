@@ -1,4 +1,5 @@
 /** Hand / game settlement overlay. */
+import { colors, size, space, typography } from '../theme';
 import { patternFan, verifyDeal, type HandResult, type Pattern, type Seat, type WinRecord } from '@mahjong/engine';
 import type { RankResult, TableSnapshot } from '@mahjong/protocol';
 import { Coins, Medal } from 'lucide-react-native';
@@ -58,7 +59,7 @@ export function ResultPanel({ chatButton, table, result, countdown, handCoins, g
       <View style={[styles.panel, compact && styles.compact]}>
         <View style={styles.heading}>
           <View style={styles.summary}>
-            <Text style={styles.title}>{table.gameOver ? T.gameResult : T.handResult}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{table.gameOver ? T.gameResult : T.handResult}</Text>
             <Text style={styles.subtitle}>
               {T.hand(table.handIndex, table.handsPerGame)} · {result.reason === 'threeWon' ? T.allButOneWon(table.view.ruleSet.seats.length) : T.wallExhausted}
             </Text>
@@ -70,7 +71,7 @@ export function ResultPanel({ chatButton, table, result, countdown, handCoins, g
             <View style={[styles.rewards, compact && styles.wideRewards]}>
               {table.stake.multiplier > 0 && handCoins !== null && (
                 <PopIn key={handCoins} from={1.08} style={[styles.reward, compact && styles.inlineReward]}>
-                  <Coins size={19} color="#ffe082" />
+                  <Coins size={19} color={colors.highlight} />
                   <View style={styles.amounts}>
                     <Text style={styles.coins}>{T.handCoins(handCoins)}</Text>
                     {table.gameOver && <Text style={styles.coins}>{T.gameCoins(gameCoins)}</Text>}
@@ -79,7 +80,7 @@ export function ResultPanel({ chatButton, table, result, countdown, handCoins, g
               )}
               {rank && (
                 <View style={[styles.reward, compact && styles.inlineReward]}>
-                  <Medal size={19} color="#ffe082" />
+                  <Medal size={19} color={colors.highlight} />
                   <Text style={styles.rankText}>
                     {T.rank.result(rank.place, rank.change)}
                     {rank.after.tier !== rank.before.tier ? `   ${T.rank.promoted(T.rank.tiers[rank.after.tier])}` : ''}
@@ -210,14 +211,14 @@ const PANEL_MAX_WIDTH = 640;
 const styles = StyleSheet.create({
   backdrop: {
     position: 'absolute',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
   panel: {
-    backgroundColor: '#fdfaf2',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: colors.paper,
+    borderRadius: size.panelRadius,
+    padding: space.panel,
     width: '100%',
     maxWidth: PANEL_MAX_WIDTH,
     maxHeight: '100%',
@@ -228,38 +229,38 @@ const styles = StyleSheet.create({
   inlineReward: { flexGrow: 1, flexBasis: 200 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   summary: { flex: 1, gap: 2 },
-  title: { fontSize: 20, fontWeight: '900', color: '#173f32' },
-  subtitle: { fontSize: 13, color: '#52645c' },
-  rewards: { backgroundColor: '#133f34', borderRadius: 14, padding: 12, gap: 7 },
+  title: { ...typography.title, color: colors.ink },
+  subtitle: { fontSize: 13, color: colors.muted },
+  rewards: { backgroundColor: colors.pine, borderRadius: 14, padding: 12, gap: 7 },
   reward: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   amounts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
-  coins: { fontSize: 16, fontWeight: '900', color: '#ffe082', fontVariant: ['tabular-nums'] },
-  rankText: { flex: 1, fontSize: 14, fontWeight: '800', color: '#fffaf0' },
+  coins: { fontSize: 16, fontWeight: '900', color: colors.highlight, fontVariant: ['tabular-nums'] },
+  rankText: { flex: 1, fontSize: 14, fontWeight: '800', color: colors.light },
   deal: { gap: 4 },
   dealRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   dealText: { color: '#2e7d32', fontSize: 12, fontWeight: '800' },
-  dealBad: { color: '#c62828' },
-  dealLink: { color: '#6d4c41', fontSize: 12, textDecorationLine: 'underline' },
+  dealBad: { color: colors.danger },
+  dealLink: { color: colors.muted, fontSize: 12, textDecorationLine: 'underline' },
   dealDetails: { gap: 2, backgroundColor: '#f5f0e1', borderRadius: 8, padding: 8 },
-  dealMono: { fontSize: 11, color: '#4e342e', fontFamily: 'monospace' },
-  dealHow: { fontSize: 11, color: '#6d4c41', marginTop: 2 },
+  dealMono: { fontSize: 11, color: colors.body, fontFamily: 'monospace' },
+  dealHow: { fontSize: 12, color: colors.muted, marginTop: 2 },
   scroll: { flexGrow: 0 },
   win: { backgroundColor: '#fff3e0', borderRadius: 10, padding: 8, gap: 3 },
-  winText: { fontWeight: '700', color: '#4e342e' },
+  winText: { fontWeight: '700', color: colors.body },
   patternRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   pattern: { color: '#bf360c', fontSize: 12, fontWeight: '700', backgroundColor: '#ffe0b2', borderRadius: 6, paddingHorizontal: 6, overflow: 'hidden' },
-  payLine: { color: '#4e342e', fontSize: 13 },
+  payLine: { color: colors.body, fontSize: 13 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 6 },
   hand: { flexDirection: 'row', flexWrap: 'wrap', gap: 1 },
-  details: { color: '#5d4037', fontSize: 13 },
+  details: { color: colors.muted, fontSize: 13 },
   scores: { gap: 1 },
   mine: { backgroundColor: '#ffedb8', borderRadius: 9 },
   scoreRow: { paddingHorizontal: 6, minHeight: 32, flexDirection: 'row', alignItems: 'center' },
-  cell: { flex: 1, color: '#37474f' },
-  num: { width: 70, textAlign: 'right', fontWeight: '800', fontVariant: ['tabular-nums'], color: '#455a64' },
-  total: { width: 70, textAlign: 'right', color: '#455a64', fontVariant: ['tabular-nums'] },
-  columnHead: { fontSize: 12, fontWeight: '700', color: '#52645c' },
+  cell: { flex: 1, color: colors.body },
+  num: { width: 70, textAlign: 'right', fontWeight: '800', fontVariant: ['tabular-nums'], color: colors.body },
+  total: { width: 70, textAlign: 'right', color: colors.body, fontVariant: ['tabular-nums'] },
+  columnHead: { fontSize: 12, fontWeight: '700', color: colors.muted },
   plus: { color: '#2e7d32' },
-  minus: { color: '#c62828' },
+  minus: { color: colors.danger },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 },
 });

@@ -1,21 +1,40 @@
-/** Springs its children in (scale + fade) once when mounted; static if the system asks for reduced motion. */
-import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Platform, type StyleProp, type ViewStyle } from 'react-native';
-import { getSettings } from '../settings';
+/** One short entrance per mount. Never replay it when motion is re-enabled. */
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, type StyleProp, type ViewStyle } from 'react-native';
+import { useSettings } from '../settings';
 
-let reduceMotion = false;
+// Share a single system subscription across all visible tiles and callouts.
+let reduced: boolean | undefined;
+const listeners = new Set<() => void>();
+function setReduced(value: boolean) {
+  reduced = value;
+  listeners.forEach(notify => notify());
+}
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => { listeners.delete(notify); };
+}
+const isReduced = () => reduced ?? true;
+AccessibilityInfo.addEventListener?.('reduceMotionChanged', setReduced);
 void AccessibilityInfo.isReduceMotionEnabled()
-  .then((v) => (reduceMotion = v))
+  .then(value => { if (reduced === undefined) setReduced(value); })
   .catch(() => undefined);
-AccessibilityInfo.addEventListener?.('reduceMotionChanged', (v) => (reduceMotion = v));
 
-export function PopIn({ children, style, from = 0.6, pointerEvents }: { children: ReactNode; style?: StyleProp<ViewStyle>; from?: number; pointerEvents?: 'none' | 'auto' }) {
-  // The player's animation setting works like the system's reduce-motion switch.
-  const [still] = useState(() => reduceMotion || !getSettings().animations);
+export function PopIn({ children, style, from = 0.94, pointerEvents }: { children: ReactNode; style?: StyleProp<ViewStyle>; from?: number; pointerEvents?: 'none' | 'auto' }) {
+  const { animations } = useSettings();
+  const reduceMotion = useSyncExternalStore(subscribe, isReduced, isReduced);
+  const still = reduceMotion || !animations;
   const [progress] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
-    if (still) return;
-    Animated.spring(progress, { toValue: 1, friction: 6, tension: 140, useNativeDriver: Platform.OS !== 'web' }).start();
+    if (still) {
+      progress.setValue(1);
+      return;
+    }
+    const entrance = Animated.timing(progress, {
+      toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web',
+    });
+    entrance.start();
+    return () => entrance.stop();
   }, [progress, still]);
   return (
     <Animated.View

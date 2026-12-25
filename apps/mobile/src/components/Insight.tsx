@@ -1,4 +1,5 @@
 /** The player's own read on the hand: waits, what a discard would leave, and the tile tracker (记牌器). */
+import { colors } from '../theme';
 import type { HandView, Tile as TileKind } from '@mahjong/engine';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -134,11 +135,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     alignSelf: 'flex-start',
   },
-  ready: { borderWidth: 1.5, borderColor: '#ffd54f' },
+  ready: { borderWidth: 1.5, borderColor: colors.gold },
   warning: { alignSelf: 'flex-start', backgroundColor: 'rgba(198,40,40,0.9)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
   warningText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  label: { color: '#ffe082', fontSize: 13, fontWeight: '800' },
-  muted: { color: '#c8e6c9', fontSize: 13 },
+  label: { color: colors.highlight, fontSize: 13, fontWeight: '800' },
+  muted: { color: colors.subtle, fontSize: 13 },
   wait: { alignItems: 'center' },
   count: { color: '#fff', fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
   total: { color: '#fff', fontSize: 13, fontWeight: '700', marginLeft: 2 },
@@ -146,7 +147,7 @@ const styles = StyleSheet.create({
   gone: { opacity: 0.35 },
   trackerBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'flex-end', paddingTop: 54, paddingRight: 12 },
   tracker: { backgroundColor: 'rgba(10,40,26,0.95)', borderRadius: 14, padding: 10, gap: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
-  trackerTitle: { color: '#ffe082', fontWeight: '800', fontSize: 14 },
+  trackerTitle: { color: colors.highlight, fontWeight: '800', fontSize: 14 },
   trackerRow: { flexDirection: 'row', gap: 3 },
   trackerCell: { alignItems: 'center' },
   trackerCount: { color: '#fff', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },

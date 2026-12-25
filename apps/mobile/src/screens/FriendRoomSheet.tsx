@@ -1,4 +1,5 @@
 /** 好友房: open a room or join one by its 6-digit number, then wait for friends until the host starts. */
+import { colors } from '../theme';
 import type { AiLevel, FriendRoomInfo } from '@mahjong/protocol';
 import { Share2, UserRoundPlus } from 'lucide-react-native';
 import { Choices } from '../components/Choices';
@@ -125,20 +126,20 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
 
 const styles = StyleSheet.create({
   code: { fontSize: 24, fontWeight: '800', letterSpacing: 5, textAlign: 'center', color: '#164235' },
-  codeBox: { alignItems: 'center', gap: 5, backgroundColor: '#123e32', borderRadius: 14, padding: 12 },
+  codeBox: { alignItems: 'center', gap: 5, backgroundColor: colors.pine, borderRadius: 14, padding: 12 },
   codeLabel: { color: '#e7f4eb', fontSize: 13, fontWeight: '700' },
-  codeBig: { fontSize: 32, fontWeight: '900', letterSpacing: 6, color: '#ffe082', fontVariant: ['tabular-nums'] },
+  codeBig: { fontSize: 32, fontWeight: '900', letterSpacing: 6, color: colors.highlight, fontVariant: ['tabular-nums'] },
   shareHint: { color: '#d0ead9', fontSize: 12, textAlign: 'center', marginBottom: 4 },
-  summary: { color: '#214738', fontWeight: '800', textAlign: 'center' },
+  summary: { color: colors.ink, fontWeight: '800', textAlign: 'center' },
   members: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  note: { color: '#ffe082', fontSize: 12, fontWeight: '700' },
+  note: { color: colors.highlight, fontSize: 12, fontWeight: '700' },
   member: { flexGrow: 1, flexBasis: '45%', justifyContent: 'center', alignItems: 'center', gap: 2, backgroundColor: '#deeee4', borderRadius: 12, padding: 8 },
   smallMember: { flexBasis: '21%', padding: 4 },
-  empty: { backgroundColor: '#eeefe9', borderWidth: 1, borderStyle: 'dashed', borderColor: '#abbdb2' },
+  empty: { backgroundColor: colors.soft, borderWidth: 1, borderStyle: 'dashed', borderColor: '#abbdb2' },
   avatar: { fontSize: 24 },
   name: { fontWeight: '800', color: '#244537', fontSize: 14, maxWidth: '100%' },
   tag: { fontSize: 12, color: '#39604d', textAlign: 'center' },
   buttons: { gap: 8 },
   inline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  waiting: { color: '#52645c', textAlign: 'center', fontWeight: '700' },
+  waiting: { color: colors.muted, textAlign: 'center', fontWeight: '700' },
 });

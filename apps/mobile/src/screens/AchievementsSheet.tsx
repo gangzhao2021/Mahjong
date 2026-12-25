@@ -1,4 +1,5 @@
 /** 成就: milestones that unlock by playing and pay themselves, plus the login reward schedule (also automatic). */
+import { colors, typography } from '../theme';
 import type { AccountSummary, AchievementsStatus } from '@mahjong/protocol';
 import { useEffect, useState } from 'react';
 import { Check, LockKeyhole, Trophy } from 'lucide-react-native';
@@ -45,7 +46,7 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
         <>
           <View style={styles.summary}>
             <View style={styles.heading}>
-              <Trophy color="#ffdc75" size={21} />
+              <Trophy color={colors.highlight} size={21} />
               <Text style={styles.label}>{T.unlocked}</Text>
               <Text style={styles.count}>{count} / {total}</Text>
             </View>
@@ -95,26 +96,26 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
 }
 
 const styles = StyleSheet.create({
-  summary: { backgroundColor: '#123e32', borderRadius: 14, padding: 13, gap: 10 },
+  summary: { backgroundColor: colors.pine, borderRadius: 14, padding: 13, gap: 10 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  label: { flex: 1, color: '#fff8e1', fontWeight: '800', marginLeft: 4 },
-  count: { color: '#ffe082', fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  label: { flex: 1, color: colors.light, fontWeight: '800', marginLeft: 4 },
+  count: { color: colors.highlight, fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
   track: { height: 6, backgroundColor: '#416b5b', borderRadius: 3 },
-  progress: { height: 6, backgroundColor: '#ffd45f', borderRadius: 3 },
-  intro: { fontSize: 12, color: '#6d4c41' },
-  section: { fontWeight: '900', color: '#4e342e', marginTop: 4 },
+  progress: { height: 6, backgroundColor: colors.highlight, borderRadius: 3 },
+  intro: { ...typography.hint, color: colors.muted },
+  section: { ...typography.section, color: colors.ink, marginTop: 4 },
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  day: { flexGrow: 1, flexBasis: 46, gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: '#eceff1', alignItems: 'center' },
-  dayNext: { backgroundColor: '#ffe082' },
+  day: { flexGrow: 1, flexBasis: 46, gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.soft, alignItems: 'center' },
+  dayNext: { backgroundColor: colors.highlight },
   dayDone: { backgroundColor: '#dcefe4' },
-  dayLabel: { fontSize: 11, color: '#455a64' },
-  dayAmount: { fontWeight: '800', color: '#3e2723', fontSize: 12 },
+  dayLabel: { fontSize: 12, color: colors.body },
+  dayAmount: { fontWeight: '800', color: colors.ink, fontSize: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, backgroundColor: '#fff1cd', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
-  locked: { backgroundColor: '#eeefe9' },
+  locked: { backgroundColor: colors.soft },
   icon: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#dde4de', alignItems: 'center', justifyContent: 'center' },
-  gold: { backgroundColor: '#ffdc75' },
+  gold: { backgroundColor: colors.highlight },
   text: { flexGrow: 1, flexBasis: 105, gap: 3 },
-  name: { fontWeight: '800', color: '#3e2723' },
-  detail: { fontSize: 12, color: '#6d4c41' },
+  name: { fontWeight: '800', color: colors.ink },
+  detail: { ...typography.hint, color: colors.muted },
   paid: { color: '#2e7d32', fontWeight: '800' },
 });

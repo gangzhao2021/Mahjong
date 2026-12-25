@@ -1,4 +1,5 @@
-import { Layers, MessageCircle, Zap } from 'lucide-react-native';
+import { colors, switchColors } from '../theme';
+import { Ellipsis, Layers, MessageCircle, Zap } from 'lucide-react-native';
 import { chooseAction, chooseDiscard, chooseSwap } from '@mahjong/ai-play';
 import { suitOf, type Action, type GameEvent, type HandView, type Seat, type Suit, type Tile as TileKind } from '@mahjong/engine';
 import type { DistributiveOmit, TableSnapshot } from '@mahjong/protocol';
@@ -339,7 +340,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
               {!compactMenu && leaveButton()}
               <Btn label={T.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
               {view.phase !== 'ended' && chatButton}
-              {compactMenu ? <Btn label="⋯" primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
+              {compactMenu ? <Btn icon={Ellipsis} iconOnly label={T.moreActions} primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
             </View>
           )}
           {!portrait && (
@@ -393,7 +394,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
         {!portrait && opponent(1)}
         {/* Keep the discard beside the compass, outside the speech lanes. */}
         {spotlight && middleSize && (
-          <PopIn key={`spot${spotlight.id}`} pointerEvents="none" from={1.15}
+          <PopIn key={`spot${spotlight.id}`} pointerEvents="none" from={1.06}
             style={[styles.spotlight, { left: middleSize.width / 2 + (spotlight.side === 1 || spotlight.side === 2 ? 56 : -56 - DISCARD_WIDTH) }]}>
             <Tile tile={spotlight.tile} width={Math.round(smallTile * 1.5)} highlighted />
             <Text numberOfLines={2} style={styles.spotlightText}>{T.discardedBy(table.seats[spotlight.seat].name)}</Text>
@@ -425,7 +426,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
               {/* While the claim fan is up, the tip sits to its left instead of under it */}
               {tipId && <CoachTip key={tipId} id={tipId} offset={tipId === 'claim' || (tipId === 'win' && stage.kind !== 'turn') ? claimFanSize(handTile).width + 8 : 0} />}
               {timeRunningOut && (
-                <PopIn key={`warn${myTurnTimer}`} from={1.15} style={styles.warning}>
+                <PopIn key={`warn${myTurnTimer}`} from={1.06} style={styles.warning}>
                   <Text style={styles.warningText}>⏰ {T.timeoutWarning(myTurnTimer)}</Text>
                 </PopIn>
               )}
@@ -495,7 +496,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       {!inTutorial && table.seats.some((s) => !s.isHuman) && <AiNotice />}
 
       {callouts.map((c) => (
-        <PopIn key={c.id} pointerEvents="none" from={0.3} style={[styles.callout, c.win && styles.calloutWin, CALLOUT_POSITION[c.side]]}>
+        <PopIn key={c.id} pointerEvents="none" from={0.86} style={[styles.callout, c.win && styles.calloutWin, CALLOUT_POSITION[c.side]]}>
           <Text style={[styles.calloutText, c.win && styles.calloutWinText]}>{c.text}</Text>
         </PopIn>
       ))}
@@ -581,7 +582,7 @@ function LeaveDialog({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): v
 function AutoMenu({ auto, onClose }: { auto: AutoSettings; onClose(): void }) {
   const row = (key: keyof AutoSettings, label: string) => (
     <View style={styles.autoRow}>
-      <Switch accessibilityLabel={label} value={auto[key]} onValueChange={(v) => updateAutoSettings({ [key]: v })} />
+      <Switch {...switchColors} accessibilityLabel={label} value={auto[key]} onValueChange={(v) => updateAutoSettings({ [key]: v })} />
       <Text style={styles.autoLabel}>{label}</Text>
     </View>
   );
@@ -617,7 +618,7 @@ function tipFor(view: HandView): TipId | null {
 function CoachTip({ id, offset }: { id: TipId; offset: number }) {
   useEffect(() => () => markTipSeen(id), [id]);
   return (
-    <PopIn from={0.9} style={[styles.tip, { marginRight: offset }]}>
+    <PopIn style={[styles.tip, { marginRight: offset }]}>
       <Text style={styles.tipText}>💡 {T.tips[id]}</Text>
       <Btn label={T.tips.gotIt} onPress={() => markTipSeen(id)} />
     </PopIn>
@@ -756,9 +757,9 @@ const styles = StyleSheet.create({
   moreMenu: { alignSelf: 'flex-start', alignItems: 'stretch' },
   stakePortrait: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, marginTop: 0, alignSelf: 'flex-start' },
   topSeatsPortrait: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 4 },
-  handInfo: { color: '#c8e6c9', fontSize: 12 },
+  handInfo: { color: colors.subtle, fontSize: 12 },
   stake: { alignItems: 'flex-end', marginTop: 4, flexShrink: 0 },
-  coinLine: { color: '#ffe082', fontSize: 12, fontWeight: '700' },
+  coinLine: { color: colors.highlight, fontSize: 12, fontWeight: '700' },
   middle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   opponent: { alignItems: 'center', gap: 4 },
   row: { flexDirection: 'row', gap: 8 },
@@ -772,27 +773,27 @@ const styles = StyleSheet.create({
   autoBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: 54, paddingLeft: 12 },
   autoMenu: { alignSelf: 'flex-start', backgroundColor: 'rgba(10,40,26,0.95)', borderRadius: 14, padding: 12, gap: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
   autoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  autoLabel: { color: '#e8f5e9', fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  autoLabel: { color: colors.subtle, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   insights: { gap: 4, flexShrink: 1 },
   // Long waits and a wide action row can't share a line on a phone: the actions move up, over the waits, rather than squeezing into a sliver.
   bottomBar: { flexDirection: 'row', flexWrap: 'wrap-reverse', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, minHeight: 48 },
   actions: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', maxWidth: '100%', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 6 },
-  warning: { backgroundColor: '#c62828', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
+  warning: { backgroundColor: colors.danger, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
   warningText: { color: '#fff', fontSize: 14, fontWeight: '900', fontVariant: ['tabular-nums'] },
   tip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     maxWidth: 560,
-    backgroundColor: '#fff8e1',
+    backgroundColor: colors.light,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#ffca28',
+    borderColor: colors.gold,
     paddingVertical: 6,
     paddingLeft: 12,
     paddingRight: 6,
   },
-  tipText: { flexShrink: 1, color: '#4e342e', fontSize: 14, fontWeight: '700' },
+  tipText: { flexShrink: 1, color: colors.body, fontSize: 14, fontWeight: '700' },
   myRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   myRowPortrait: { flexDirection: 'column', alignItems: 'center', gap: 4, marginHorizontal: -8 },
   mySeatRowPortrait: { alignSelf: 'flex-start', marginHorizontal: 8, flexWrap: 'wrap', flexShrink: 1 },
@@ -813,7 +814,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 26,
     paddingVertical: 8,
     borderRadius: 26,
-    shadowColor: '#ffd54f',
+    shadowColor: colors.gold,
     shadowOpacity: 0.9,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 0 },
@@ -830,7 +831,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  spotlightText: { color: '#ffe082', fontSize: 12, fontWeight: '800' },
+  spotlightText: { color: colors.highlight, fontSize: 12, fontWeight: '800' },
   aiNotice: {
     position: 'absolute',
     top: 56,
@@ -846,7 +847,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   aiNoticeText: { color: '#fff', fontSize: 13, flexShrink: 1 },
-  aiNoticeOk: { color: '#ffe082', fontSize: 14, fontWeight: '700' },
+  aiNoticeOk: { color: colors.highlight, fontSize: 14, fontWeight: '700' },
   banner: {
     backgroundColor: 'rgba(0,0,0,0.72)',
     paddingHorizontal: 18,

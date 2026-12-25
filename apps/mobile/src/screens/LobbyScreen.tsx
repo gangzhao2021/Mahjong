@@ -1,5 +1,6 @@
 /** Lobby: coins, daily reward, table selection and private rooms (PRD §10–§13, §24). */
-import { BookOpen, ChartColumn, ChevronRight, Coins, House, Play, ScrollText, Settings, Trophy, Users } from 'lucide-react-native';
+import { colors, size, typography, screenInsets, switchColors, pressed as pressFeedback } from '../theme';
+import { BookOpen, ChartColumn, ChevronRight, Coins, House, LockKeyhole, Play, ScrollText, Settings, Trophy, Users } from 'lucide-react-native';
 import { AI_LEVELS, type AccountSummary, type AiLevel, type FriendRoomInfo, type GameOptions, type PrivateRules, type ServerInfo, type TableInfo } from '@mahjong/protocol';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -38,8 +39,8 @@ interface Props {
 
 /** Chip colours per stake level (fill, dashed rim, label), so the tables read as a ladder at a glance. */
 const TIER: Record<string, { fill: string; rim: string; ink: string }> = {
-  practice: { fill: '#43a047', rim: '#c8e6c9', ink: '#fff' },
-  low: { fill: '#1e88e5', rim: '#bbdefb', ink: '#fff' },
+  practice: { fill: '#257541', rim: colors.subtle, ink: '#fff' },
+  low: { fill: '#1669aa', rim: '#bbdefb', ink: '#fff' },
   mid: { fill: '#8e24aa', rim: '#e1bee7', ink: '#fff' },
   high: { fill: '#e0a100', rim: '#ffecb3', ink: '#3e2a00' },
 };
@@ -56,12 +57,13 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   const online = status === 'online';
   const limit = account.playLimit;
   const blocked = limit !== null && limit.until === null;
-  const compact = width < 700;
+  const compact = width < 700 || height < 430;
   // Portrait phones stack the quick start above the tables.
   const portrait = height > width;
   // Two cards side by side on a phone leave little room for English table names.
   const narrow = portrait ? width < 460 : width < 860;
   const tiny = width < 360;
+  const shortPortrait = portrait && height < 740;
   const hideChip = getLocale() === 'en' && (portrait ? tiny : width < 620);
 
   // Quick start goes back to the table played last, or the closest cheaper one the player can still afford.
@@ -93,12 +95,12 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
     const affordable = account.balance >= t.minCoins;
     const tier = TIER[t.id] ?? TIER_FALLBACK;
     const cardInfo = !affordable
-      ? `🔒 ${T.needMore(t.minCoins - account.balance)}`
+      ? T.needMore(t.minCoins - account.balance)
       : t.multiplier === 0
         ? T.noCoins
         : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
     return (
-      <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
+      <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || !affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
         {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
         <Pressable
           accessibilityRole="button"
@@ -140,9 +142,10 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
                 <Text style={styles.cardInfo}>{T.minCoinsN(t.minCoins)}</Text>
               </View>
             ) : (
-              <Text style={[styles.cardInfo, !affordable && styles.short]} numberOfLines={2}>
-                {cardInfo}
-              </Text>
+              <View style={styles.inline}>
+                {!affordable && <LockKeyhole size={14} color={colors.highlight} />}
+                <Text style={[styles.cardInfo, !affordable && styles.short]}>{cardInfo}</Text>
+              </View>
             )}
             {t.multiplier !== 0 && (
               <Text style={styles.cardAi} numberOfLines={2}>
@@ -166,18 +169,23 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
     <>
     {/* Left: the game's face and the one-tap way in */}
     <View style={[styles.hero, compact && !portrait && styles.heroCompact, !portrait && height < 480 && styles.heroShort, portrait && styles.heroPortrait]}>
-      {/* The decorative fan gives way on short screens when the reminder takes a row */}
-      {(!compact || portrait) && !(remindBind && height < 480) && <TileFan width={portrait ? Math.round(width * 0.12) : fanTile} />}
-      <Text style={styles.brand}>{T.brand}</Text>
-      <Text style={[styles.brandSub, getLocale() === 'en' && { letterSpacing: 0.5 }]}>{T.brandSub}</Text>
+      <View style={[styles.brandBlock, shortPortrait && styles.brandInline]}>
+        {(!compact || portrait) && !(remindBind && height < 480) && (
+          <TileFan width={shortPortrait ? 32 : portrait ? Math.min(72, Math.round(width * 0.12)) : fanTile} />
+        )}
+        <View style={styles.brandBlock}>
+          <Text style={styles.brand}>{T.brand}</Text>
+          <Text style={[styles.brandSub, getLocale() === 'en' && { letterSpacing: 0.5 }]}>{T.brandSub}</Text>
+        </View>
+      </View>
       <Pressable
         accessibilityRole="button"
         disabled={!online || blocked}
         onPress={() => play(quick.id)}
-        style={({ pressed }) => [styles.quick, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.quick, (!online || blocked) && styles.quickDisabled, pressed && styles.pressed]}
       >
         <View style={styles.inline}>
-          <Play size={18} color="#412d15" fill="#412d15" />
+          <Play size={18} color={colors.ink} fill={colors.ink} />
           <Text style={styles.quickText}>{T.quickStart}</Text>
         </View>
         <Text style={styles.quickSub}>
@@ -186,11 +194,11 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
       </Pressable>
       <View style={styles.chips}>
         <Pressable onPress={onOpenTutorial} style={[styles.chip, tutorialDone === 0 && styles.chipHot]} accessibilityRole="button">
-          <BookOpen size={16} color={tutorialDone === 0 ? '#52390d' : '#fff5d9'} />
+          <BookOpen size={16} color={tutorialDone === 0 ? '#52390d' : colors.light} />
           <Text style={[styles.chipText, tutorialDone === 0 && styles.chipHotText]}>{T.tutorialProgress(Math.max(0, tutorialDone), LESSON_COUNT)}</Text>
         </Pressable>
         <Pressable onPress={onOpenRules} style={styles.chip} accessibilityRole="button">
-          <ScrollText size={16} color="#fff5d9" />
+          <ScrollText size={16} color={colors.light} />
           <Text style={styles.chipText}>{T.rulesPage.entry}</Text>
         </Pressable>
       </View>
@@ -214,29 +222,29 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           accessibilityRole="button"
           disabled={!online || blocked}
           onPress={() => setPrivateOpen(true)}
-          style={({ pressed }) => [styles.private, blocked && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.private, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
-            <View style={styles.inline}><House size={16} color="#ffe082" /><Text style={styles.privateName}>{T.privateRoom}</Text></View>
+            <View style={styles.inline}><House size={16} color={colors.highlight} /><Text style={styles.privateName}>{T.privateRoom}</Text></View>
             <Text style={styles.privateInfo} numberOfLines={3}>
               {T.privateRoomHint}
             </Text>
           </View>
-          {!narrow && <ChevronRight size={20} color="#ffe082" />}
+          {!narrow && <ChevronRight size={20} color={colors.highlight} />}
         </Pressable>
         <Pressable
           accessibilityRole="button"
           disabled={!online || blocked}
           onPress={() => setFriendOpen(true)}
-          style={({ pressed }) => [styles.private, blocked && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.private, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
-            <View style={styles.inline}><Users size={16} color="#ffe082" /><Text style={styles.privateName}>{T.friend.entry}</Text></View>
+            <View style={styles.inline}><Users size={16} color={colors.highlight} /><Text style={styles.privateName}>{T.friend.entry}</Text></View>
             <Text style={styles.privateInfo} numberOfLines={3}>
               {T.friend.hint}
             </Text>
           </View>
-          {!narrow && <ChevronRight size={20} color="#ffe082" />}
+          {!narrow && <ChevronRight size={20} color={colors.highlight} />}
         </Pressable>
       </View>
     </View>
@@ -244,7 +252,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   );
 
   return (
-    <Felt style={styles.root}>
+    <Felt style={screenInsets(width, height)}>
       <View style={[styles.top, styles.capped]}>
         <Pressable style={[styles.profile, tiny && { flexGrow: 1 }]} onPress={() => onOpenAccount('profile')} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
           {!tiny && <Text style={styles.avatar}>{account.avatar}</Text>}
@@ -378,7 +386,7 @@ function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerIn
       />
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.extraRules}>
         <Text style={styles.roomTitle}>{T.extraRules} · {extras.filter((key) => rules[key]).length} / {extras.length}</Text>
-        <ChevronRight color="#214738" size={18} style={{ transform: [{ rotate: expanded ? '90deg' : '0deg' }] }} />
+        <ChevronRight color={colors.ink} size={18} style={{ transform: [{ rotate: expanded ? '90deg' : '0deg' }] }} />
       </Pressable>
       {expanded && extras.map((key) => (
         <RuleSwitch key={key} label={T.rules[key]} value={!!rules[key]} onChange={() => toggle(key)} />
@@ -393,13 +401,12 @@ function RuleSwitch({ label, value, onChange }: { label: string; value: boolean;
       <Pressable accessible={false} onPress={onChange} style={styles.ruleLabel}>
         <Text style={formStyles.label}>{label}</Text>
       </Pressable>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} />
+      <Switch {...switchColors} accessibilityLabel={label} value={value} onValueChange={onChange} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: 12, paddingVertical: 12, gap: 8 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   topButtons: { flexDirection: 'row', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' },
@@ -408,7 +415,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     flexShrink: 1,
-    backgroundColor: '#123e32',
+    backgroundColor: colors.pine,
     borderRadius: 14,
     paddingVertical: 6,
     paddingHorizontal: 7,
@@ -416,8 +423,8 @@ const styles = StyleSheet.create({
   },
   avatar: { fontSize: 23, width: 34, lineHeight: 34, textAlign: 'center', borderRadius: 17, overflow: 'hidden', backgroundColor: '#f8eed3' },
   nickname: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  coins: { flexShrink: 1, color: '#ffe082', fontWeight: '800', fontVariant: ['tabular-nums'] },
-  rank: { color: '#c9e4d5', fontSize: 11, fontWeight: '800' },
+  coins: { flexShrink: 1, color: colors.highlight, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  rank: { color: colors.subtle, fontSize: 12, fontWeight: '800' },
   limit: { color: '#ffcc80', fontSize: 13, alignSelf: 'center' },
   bind: {
     flexDirection: 'row',
@@ -430,19 +437,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
   },
-  bindText: { flex: 1, minWidth: 180, color: '#e8f5e9', fontSize: 13 },
+  bindText: { flex: 1, minWidth: 180, color: colors.subtle, fontSize: 13 },
   capped: { width: '100%', maxWidth: 1180, alignSelf: 'center' },
-  body: { flexGrow: 1, flexDirection: 'row', gap: 24 },
+  body: { flexGrow: 1, flexDirection: 'row', gap: 16 },
   hero: { width: '40%', alignItems: 'center', justifyContent: 'center', gap: 6 },
   heroCompact: { flex: 0.75 },
   // A short landscape screen scrolls when the table cards run tall: centring would push Quick start below the fold.
   heroShort: { justifyContent: 'flex-start' },
   scroll: { flex: 1 },
   bodyPortrait: { flexDirection: 'column', gap: 16, paddingBottom: 16 },
-  heroPortrait: { width: '100%', paddingTop: 8 },
+  heroPortrait: { width: '100%', paddingTop: 4 },
   tablesPortrait: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', justifyContent: 'flex-start' },
+  brandBlock: { alignItems: 'center', gap: 6 },
+  brandInline: { flexDirection: 'row', gap: 16, flexWrap: 'wrap', justifyContent: 'center' },
   brand: {
-    color: '#fff8e1',
+    color: colors.light,
     fontSize: 30,
     fontWeight: '900',
     letterSpacing: 2,
@@ -450,11 +459,11 @@ const styles = StyleSheet.create({
     textShadowRadius: 6,
     textShadowOffset: { width: 0, height: 2 },
   },
-  brandSub: { color: '#ffd54f', fontSize: 15, fontWeight: '800', letterSpacing: 6, marginTop: -4, textAlign: 'center' },
+  brandSub: { color: colors.gold, fontSize: 15, fontWeight: '800', letterSpacing: 6, marginTop: -4, textAlign: 'center' },
   quick: {
     marginTop: 6,
-    backgroundColor: '#ffca28',
-    borderRadius: 18,
+    backgroundColor: colors.gold,
+    borderRadius: size.panelRadius,
     paddingVertical: 10,
     paddingHorizontal: 26,
     alignItems: 'center',
@@ -466,15 +475,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
-  quickText: { color: '#3e2723', fontSize: 20, fontWeight: '900' },
-  quickSub: { color: '#5d4037', fontSize: 12, fontWeight: '700' },
+  quickDisabled: { backgroundColor: colors.disabled, borderBottomColor: '#a8b9ad' },
+  quickText: { ...typography.title, color: colors.ink },
+  quickSub: { color: colors.body, fontSize: 12, fontWeight: '700', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 },
   chip: { flexDirection: 'row', gap: 5, alignItems: 'center', minHeight: 38, backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10 },
   chipHot: { backgroundColor: '#fff0c7' },
-  chipText: { color: '#e8f5e9', fontSize: 12, fontWeight: '700' },
+  chipText: { color: colors.subtle, fontSize: 12, fontWeight: '700' },
   chipHotText: { color: '#5d4100' },
   tablesArea: { flex: 1, gap: 8, minHeight: 0, justifyContent: 'center' },
-  heading: { color: '#e8f5e9', fontSize: 14, fontWeight: '800' },
+  heading: { color: colors.subtle, fontSize: 14, fontWeight: '800' },
   grid: { gap: 10 },
   tableRow: { flexDirection: 'row', gap: 10 },
   card: {
@@ -495,14 +505,14 @@ const styles = StyleSheet.create({
   stakeLabel: { fontWeight: '900', fontVariant: ['tabular-nums'] },
   cardBody: { flex: 1, minWidth: 0, paddingVertical: 8, justifyContent: 'center', gap: 3 },
   cardLines: { gap: 3 },
-  cardName: { fontSize: 17, fontWeight: '900', color: '#fff8e1' },
+  cardName: { fontSize: 17, fontWeight: '900', color: colors.light },
   cardNameNarrow: { fontSize: 14 },
   badgeWrap: { position: 'absolute', top: -8, right: 10 },
-  badge: { fontSize: 10, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, overflow: 'hidden' },
+  badge: { fontSize: 11, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, overflow: 'hidden' },
   cardFigures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
   cardInfo: { fontSize: 12, color: '#e3f0e5', fontWeight: '700' },
-  cardAi: { fontSize: 12, color: '#c8e6d6', marginTop: 2 },
-  cardAiPick: { fontSize: 12, color: '#ffe082', fontWeight: '800', marginTop: 2 },
+  cardAi: { fontSize: 12, color: colors.subtle, marginTop: 2 },
+  cardAiPick: { fontSize: 12, color: colors.highlight, fontWeight: '800', marginTop: 2 },
   roomRow: { flexDirection: 'row', gap: 10 },
   private: {
     flex: 1,
@@ -516,15 +526,15 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(255,213,79,0.55)',
   },
-  privateName: { flexShrink: 1, fontSize: 15, fontWeight: '900', color: '#ffe082' },
+  privateName: { flexShrink: 1, fontSize: 15, fontWeight: '900', color: colors.highlight },
   privateLines: { flex: 1, gap: 2 },
-  privateInfo: { fontSize: 12, color: 'rgba(232,245,233,0.7)' },
-  disabled: { opacity: 0.76 },
-  pressed: { transform: [{ scale: 0.97 }] },
-  short: { color: '#ffab91' },
+  privateInfo: { fontSize: 12, lineHeight: 16, color: colors.subtle },
+  disabled: { backgroundColor: '#344e44', borderColor: '#82948b' },
+  pressed: pressFeedback,
+  short: { color: colors.highlight, flexShrink: 1 },
   baseRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  base: { minWidth: 96, width: 132, textAlign: 'center', fontSize: 17, fontWeight: '800', color: '#214738' },
-  roomTitle: { flexGrow: 1, color: '#214738', fontWeight: '800' },
-  extraRules: { flexDirection: 'row', minHeight: 44, paddingHorizontal: 10, backgroundColor: '#e5ebe3', borderRadius: 10, alignItems: 'center' },
+  base: { minWidth: 96, width: 132, textAlign: 'center', fontSize: 17, fontWeight: '800', color: colors.ink },
+  roomTitle: { flexGrow: 1, color: colors.ink, fontWeight: '800' },
+  extraRules: { flexDirection: 'row', minHeight: 44, paddingHorizontal: 10, backgroundColor: colors.soft, borderRadius: 10, alignItems: 'center' },
   ruleLabel: { flex: 1, justifyContent: 'center', minHeight: 38 },
 });

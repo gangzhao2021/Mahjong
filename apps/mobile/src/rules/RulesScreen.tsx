@@ -1,4 +1,5 @@
 /** Gameplay guide and searchable fan examples. */
+import { colors, size, typography, screenInsets } from '../theme';
 import { BookOpen, ChevronLeft, Search, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -28,21 +29,21 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
   const compact = height < 430 && width >= 480;
   const searchBar = (
     <View style={styles.search}>
-      <Search size={18} color="#315646" />
+      <Search size={18} color={colors.body} />
       <TextInput style={styles.input} value={query} onChangeText={update} placeholder={T.findRule}
         accessibilityLabel={T.findRule} placeholderTextColor="#50685e" autoCorrect={false} returnKeyType="search" />
       {!!query && (
         <Pressable accessibilityRole="button" accessibilityLabel={T.clearSearch} onPress={() => update('')} style={styles.clear}>
-          <X size={18} color="#315646" />
+          <X size={18} color={colors.body} />
         </Pressable>
       )}
     </View>
   );
   return (
-    <Felt style={styles.root}>
+    <Felt style={screenInsets(width, height)}>
       <View style={styles.header}>
         <Btn icon={ChevronLeft} iconOnly label={T.record.back} onPress={onClose} />
-        <Text style={styles.title}>{T.rulesPage.pageTitle}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{T.rulesPage.pageTitle}</Text>
         {compact && <View style={styles.inlineSearch}>{searchBar}</View>}
       </View>
       {!compact && searchBar}
@@ -54,7 +55,7 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
         {!rules.length && !examples.length && <Text style={styles.empty}>{T.noRule}</Text>}
         {!!rules.length && (
           <View style={styles.heading}>
-            <BookOpen size={17} color="#ffe082" />
+            <BookOpen size={17} color={colors.highlight} />
             <Text style={styles.section}>{T.rulesPage.rulesTitle}</Text>
           </View>
         )}
@@ -91,22 +92,21 @@ export function RulesScreen({ onClose }: { onClose(): void }) {
 }
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { flex: 1, color: '#fff8e1', fontSize: 20, fontWeight: '900' },
+  title: { flex: 1, ...typography.title, color: colors.light },
   inlineSearch: { flex: 1.3 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fdfaf2', paddingLeft: 12, borderRadius: 12 },
-  input: { flex: 1, minHeight: 42, fontSize: 15, color: '#143f32' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.paper, paddingLeft: 12, borderRadius: 12 },
+  input: { flex: 1, minHeight: size.control, fontSize: 16, color: colors.ink },
   clear: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   body: { gap: 9, paddingBottom: 24, maxWidth: 980, width: '100%', alignSelf: 'center' },
   heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  section: { color: '#ffe082', fontSize: 15, fontWeight: '800', paddingVertical: 4 },
+  section: { color: colors.highlight, fontSize: 15, fontWeight: '800', paddingVertical: 4 },
   patterns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pattern: { flexGrow: 1, flexBasis: 292, flexShrink: 1 },
-  card: { backgroundColor: '#123e32', borderRadius: 14, padding: 12, gap: 6 },
-  name: { flexGrow: 1, flexShrink: 1, color: '#fffaf0', fontSize: 16, fontWeight: '900' },
-  fan: { color: '#573c0b', backgroundColor: '#ffe082', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7, overflow: 'hidden', fontSize: 12, fontWeight: '800' },
+  card: { backgroundColor: colors.pine, borderRadius: 14, padding: 12, gap: 6 },
+  name: { flexGrow: 1, flexShrink: 1, color: colors.light, fontSize: 16, fontWeight: '900' },
+  fan: { color: '#573c0b', backgroundColor: colors.highlight, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7, overflow: 'hidden', fontSize: 12, fontWeight: '800' },
   description: { color: '#e0f1e6', fontSize: 14, lineHeight: 21 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 1, marginTop: 2 },
-  empty: { color: '#fff8e1', padding: 20, textAlign: 'center' },
+  empty: { color: colors.light, padding: 20, textAlign: 'center' },
 });

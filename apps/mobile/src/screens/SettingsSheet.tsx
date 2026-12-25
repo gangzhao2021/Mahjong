@@ -1,3 +1,4 @@
+import { colors, switchColors } from '../theme';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { updateSoundSettings, useSoundSettings } from '../audio/sound';
@@ -18,7 +19,7 @@ export function SettingsSheet({ onClose }: { onClose(): void }) {
         <Text style={formStyles.label}>{label}</Text>
         {hint && <Text style={styles.hint}>{hint}</Text>}
       </Pressable>
-      <Switch trackColor={{ true: '#226247', false: '#85928e' }} thumbColor="#fff" accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} />
+      <Switch {...switchColors} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} />
     </View>
   );
   return (
@@ -53,5 +54,5 @@ const styles = StyleSheet.create({
   sizeLabel: { ...formStyles.label, marginTop: 12, marginBottom: 8 },
   preview: { marginTop: 12, flexDirection: 'row', gap: 3, height: 80, justifyContent: 'center', alignItems: 'center', backgroundColor: '#194d3b', borderRadius: 12 },
   copy: { flex: 1, minHeight: 40, justifyContent: 'center', gap: 3 },
-  hint: { fontSize: 13, lineHeight: 19, color: '#53625e' },
+  hint: { fontSize: 13, lineHeight: 19, color: colors.muted },
 });

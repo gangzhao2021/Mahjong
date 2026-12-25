@@ -1,4 +1,5 @@
 /** Small presentational pieces of the table: melds, ponds, seat cards, countdown. */
+import { colors } from '../theme';
 import type { DiscardRecord, Meld, Suit, WinRecord } from '@mahjong/engine';
 import type { AiLevel, SeatInfo, TimerInfo } from '@mahjong/protocol';
 import { useEffect, useState } from 'react';
@@ -41,7 +42,7 @@ export function Pond({ discards, tileWidth, perLine, side, lastDiscard }: { disc
     <View style={[styles.pond, POND_FLOW[side], vertical ? { height: span } : { width: span }]}>
       {visible.map((d, i) => (
         // Each discard pops in once, when it first lands in the pond.
-        <PopIn key={i} from={1.4}>
+        <PopIn key={i} from={1.08}>
           <Tile
             tile={d.tile}
             width={tileWidth}
@@ -179,7 +180,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   wind: { position: 'absolute', color: '#c3dbcc', fontSize: 13, fontWeight: '900' },
-  windActive: { color: '#ffd54f', textShadowColor: '#ffb300', textShadowRadius: 8 },
+  windActive: { color: colors.gold, textShadowColor: '#ffb300', textShadowRadius: 8 },
   compassWall: { color: '#fff2cd', fontSize: 13, fontWeight: '700' },
   compassTimer: { color: '#fff', fontSize: 28, fontWeight: '900', fontVariant: ['tabular-nums'] },
   compassTimerLow: { color: '#ffab91' },
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'transparent',
   },
-  cardActive: { borderColor: '#ffd54f' },
+  cardActive: { borderColor: colors.gold },
   cardWon: { borderColor: '#ef5350', backgroundColor: 'rgba(120,20,20,0.55)' },
   winRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   winText: { color: '#ffcdd2', fontSize: 12, fontWeight: '900' },
@@ -211,7 +212,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
   name: { color: '#fff', fontWeight: '700', fontSize: 13, maxWidth: 90 },
   badge: { fontSize: 10, fontWeight: '800', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden' },
-  dealerBadge: { backgroundColor: '#ffd54f', color: '#5d4100' },
+  dealerBadge: { backgroundColor: colors.gold, color: '#5d4100' },
   // AI-generated characters are always labelled as AI (Appendix D.4).
   aiBadge: { backgroundColor: '#80deea', color: '#004d55' },
   personality: { color: '#b2dfdb', fontSize: 11 },
@@ -219,9 +220,9 @@ const styles = StyleSheet.create({
   skillBeginner: { backgroundColor: '#c5e1a5', color: '#33691e' },
   skillIntermediate: { backgroundColor: '#b0bec5', color: '#263238' },
   skillExpert: { backgroundColor: '#ff8a65', color: '#4e1600' },
-  voidBadge: { backgroundColor: '#eceff1', color: '#37474f' },
+  voidBadge: { backgroundColor: colors.soft, color: colors.body },
   score: { color: '#e0f2e9', fontSize: 12, fontVariant: ['tabular-nums'] },
-  plus: { color: '#ffe082' },
+  plus: { color: colors.highlight },
   minus: { color: '#ff8a80' },
 });
 

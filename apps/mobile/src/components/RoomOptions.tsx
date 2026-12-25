@@ -1,3 +1,4 @@
+import { colors } from '../theme';
 import { AI_LEVELS, type AiLevel } from '@mahjong/protocol';
 import { Minus, Plus } from 'lucide-react-native';
 import { Choices } from './Choices';
@@ -42,6 +43,6 @@ export function AiPicker({ value, onChange }: { value: AiLevel | null; onChange(
 const styles = StyleSheet.create({
   group: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flexGrow: 1, color: '#214738', fontWeight: '800' },
+  title: { flexGrow: 1, color: colors.ink, fontWeight: '800' },
   count: { width: 35, textAlign: 'center', fontVariant: ['tabular-nums'], fontSize: 19, fontWeight: '900', color: '#173e32' },
 });

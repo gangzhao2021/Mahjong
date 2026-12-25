@@ -4,13 +4,14 @@
  * The felt reaches the screen edges; its children stay inside the safe area
  * (clear of the notch, Dynamic Island and home indicator).
  */
+import { colors } from '../theme';
 import { createContext, useContext, useId, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useKeyboardHeight } from './useKeyboardHeight';
 
-export const FELT = '#1f6b47';
+export const FELT = colors.felt;
 
 /** How far the nearest Felt's content sits inside the screen edges, so overlays can still cover the whole screen. */
 const FeltInset = createContext<EdgeInsets>({ top: 0, right: 0, bottom: 0, left: 0 });
