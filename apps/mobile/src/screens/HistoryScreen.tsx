@@ -11,7 +11,7 @@ import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { Melds } from '../components/TableParts';
 import { Tile } from '../components/Tile';
-import { reviewHand, type ReviewNote } from '../game/review';
+import { scheduleReview, type ReviewNote } from '../game/review';
 import { api } from '../net/api';
 import { formatDateTime, getLocale, RANK_NAMES, SUIT_NAMES, T } from '../strings';
 
@@ -177,7 +177,7 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
     }
     return out;
   }, [replay]);
-  const notes = useMemo(() => reviewHand(steps, replay.mySeat), [steps, replay.mySeat]);
+  const verified = useMemo(() => replay.commitment && replay.salt && verifyDeal(replay.commitment, replay.seed, replay.salt), [replay]);
   const { width, height, large } = useViewport();
   const narrow = large || width < 580;
   const tileWidth = Math.max(16, Math.min(24, Math.floor((width - 65) / 14)));
@@ -225,8 +225,8 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
       </View>
       <ScrollView contentContainerStyle={styles.seats}>
         <Text accessibilityLiveRegion="polite" style={styles.moveText}>{action ? describe(action, name) : T.replay.start}</Text>
-        {replay.commitment && replay.salt && verifyDeal(replay.commitment, replay.seed, replay.salt) && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
-        <ReviewBar notes={notes} index={index} onJump={jump} />
+        {verified && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
+        <ReviewBar steps={steps} seat={replay.mySeat} index={index} onJump={jump} />
         {order.map((seat) => {
           const p = state.players[seat];
           const acting = action?.seat === seat;
@@ -264,7 +264,12 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
 }
 
 /** The review points as chips (tap to jump), and the explanation for the move on screen. */
-function ReviewBar({ notes, index, onJump }: { notes: ReviewNote[]; index: number; onJump(step: number): void }) {
+function ReviewBar({ steps, seat, index, onJump }: {
+  steps: Parameters<typeof scheduleReview>[0]; seat: Seat; index: number; onJump(step: number): void;
+}) {
+  const [notes, setNotes] = useState<ReviewNote[] | null>(null);
+  useEffect(() => scheduleReview(steps, seat, setNotes), [steps, seat]);
+  if (!notes) return <View style={styles.review}><Text style={styles.reviewTitle}>{T.review.title}</Text><Text style={styles.reviewText}>{T.loading}</Text></View>;
   const current = notes.find((n) => n.step === index);
   return (
     <View style={styles.review}>

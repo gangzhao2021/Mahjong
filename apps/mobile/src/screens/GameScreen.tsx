@@ -3,10 +3,10 @@ import { Ellipsis, Layers, MessageCircle, Zap } from 'lucide-react-native';
 import { chooseAction, chooseDiscard, chooseSwap } from '@mahjong/ai-play';
 import { suitOf, type Action, type GameEvent, type HandView, type Seat, type Suit, type Tile as TileKind } from '@mahjong/engine';
 import type { DistributiveOmit, TableSnapshot } from '@mahjong/protocol';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useCueSounds } from '../audio/cues';
+import { TableClock, useSeconds } from '../components/TableClock';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTableSounds } from '../audio/sound';
 import { ActionBar, Btn, claimFanSize } from '../components/ActionBar';
@@ -25,7 +25,7 @@ import { autoMove, updateAutoSettings, useAutoSettings, type AutoSettings } from
 import { useAiVoice, useVoiceCallouts } from '../audio/voice';
 import { MuteButton } from '../components/MuteButton';
 import { useSettings } from '../settings';
-import { Compass, ConcealedTiles, Melds, Pond, SeatCard, useCountdown } from '../components/TableParts';
+import { Compass, ConcealedTiles, Melds, Pond, SeatCard } from '../components/TableParts';
 import { Tile, TILE_RATIO } from '../components/Tile';
 import type { GameApi, TimedEvent } from '../net/useGame';
 import { T, tableName } from '../strings';
@@ -80,7 +80,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   const seatAt = (side: Side) => ((view.seat + side) % 4) as Seat;
   const sideOf = (seat: Seat) => ((seat - view.seat + 4) % 4) as Side;
 
-  const countdown = useCountdown(table.timer, receivedAt);
   const [selection, setSelection] = useState<{ handKey: string; tiles: HandTile[] }>({ handKey: '', tiles: [] });
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
@@ -119,7 +118,9 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   // Selections only make sense for the hand they were made on.
   const handKey = `${table.handIndex}:${view.phase}:${(me.hand ?? []).join(',')}`;
   // Swap three starts with the expert's pick already selected; the player can confirm or change it.
-  const selected = selection.handKey === handKey ? selection.tiles : swapSuggestion(view, me.hand ?? [], drawn, me.voidSuit);
+  const suggestion = useMemo(() => view.phase === 'swap' ? swapSuggestion(view, me.hand ?? [], drawn, me.voidSuit) : null,
+    [view, me.hand, drawn, me.voidSuit]);
+  const selected = selection.handKey === handKey ? selection.tiles : suggestion ?? [];
 
   const [hovered, setHovered] = useState<HandTile | null>(null);
   const [trackerOpen, setTrackerOpen] = useState(false);
@@ -140,7 +141,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   }, [friendTable, table.fastPace, settings.fastPace, setFastPace]);
   // Shortcut moves, at most one per view version, after a short beat so the player sees what happened.
   const autoActed = useRef(-1);
-  // Memoised on the view: a fresh object every countdown tick would restart the timer below forever.
   const inTutorial = !!lesson;
   const explaining = lesson && !lesson.interactive;
   const chatButton = inTutorial ? null : (
@@ -177,18 +177,20 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
     }
   };
 
-  const onSelect = (item: HandTile) => {
-    let next: HandTile[];
-    if (selected.some((s) => s.key === item.key)) next = selected.filter((s) => s.key !== item.key);
-    else if (view.phase === 'swap') next = [...selected.filter((s) => suitOf(s.tile) === suitOf(item.tile)), item].slice(-3);
-    else next = [item];
-    setSelection({ handKey, tiles: next });
-  };
-  const myTurnTimer = table.timer && table.timer.kind !== 'nextHand' ? countdown : null;
-  const timeRunningOut = myTurnTimer !== null && myTurnTimer <= 5 && !table.autoPlay;
+  const onSelect = useCallback((item: HandTile) => {
+    setSelection(previous => {
+      const current = previous.handKey === handKey ? previous.tiles : suggestion ?? [];
+      let tiles: HandTile[];
+      if (current.some(s => s.key === item.key)) tiles = current.filter(s => s.key !== item.key);
+      else if (view.phase === 'swap') tiles = [...current.filter(s => suitOf(s.tile) === suitOf(item.tile)), item].slice(-3);
+      else tiles = [item];
+      return { handKey, tiles };
+    });
+  }, [handKey, suggestion, view.phase]);
+  const act = game.act;
+  const onDiscard = useCallback((tile: TileKind) => act({ type: 'discard', tile }), [act]);
   // Tiles whose discard makes the hand ready, marked 听 in the hand (setting; not while auto-playing).
   const readyAfter = useMemo(() => (settings.markReady && !table.autoPlay ? readyDiscards(view) : []), [view, settings.markReady, table.autoPlay]);
-  useCueSounds({ view, handKey: `${table.gameId}:${table.handIndex}`, countdown: myTurnTimer, timeRunningOut, autoPlay: table.autoPlay });
   // Lessons explain each step themselves, so the one-time tips stay out of the tutorial.
   const tip = useTipPending(table.autoPlay || inTutorial ? null : tipFor(view));
   const tipId = tip ? tipFor(view) : null;
@@ -331,7 +333,8 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   const overlay = chatOpen || confirmLeave || trackerOpen || autoOpen || moreOpen;
   const hideTable = overlay || !!(view.phase === 'ended' && view.result);
   return (
-    <Felt>
+    <TableClock table={table} receivedAt={receivedAt}>
+      <Felt>
       <View accessibilityElementsHidden={hideTable} importantForAccessibility={hideTable ? 'no-hide-descendants' : 'auto'}
         style={[styles.stage, { width, height, transform: [{ scale }] }]}>
       {lesson?.coach}
@@ -376,10 +379,13 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       )}
 
       {/* Middle: side players and the four ponds around the centre */}
-      <View style={styles.middle} onLayout={(e) => setMiddleSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+      <View style={styles.middle} onLayout={({ nativeEvent: { layout } }) => {
+        const { width, height } = layout;
+        setMiddleSize(prev => prev?.width === width && prev.height === height ? prev : { width, height });
+      }}>
         {!portrait && opponent(3)}
         <View style={styles.center}>
-          <View onLayout={(e) => setPondHeight(e.nativeEvent.layout.height)} style={[styles.ponds, { transform: [{ scale: pondScale }] }]}>
+          <View key={table.gameId + ':' + table.handIndex} onLayout={(e) => setPondHeight(e.nativeEvent.layout.height)} style={[styles.ponds, { transform: [{ scale: pondScale }] }]}>
             <Pond side={2} discards={view.players[seatAt(2)].discards} tileWidth={pondTile} perLine={pondRow} lastDiscard={marked(seatAt(2))} />
             <View style={styles.centerRow}>
               <Pond side={3} discards={view.players[seatAt(3)].discards} tileWidth={pondTile} perLine={pondColumn} lastDiscard={marked(seatAt(3))} />
@@ -387,7 +393,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
                 winds={([0, 1, 2, 3] as Side[]).map(windOf)}
                 active={activeSeat !== null ? sideOf(activeSeat) : null}
                 wallCount={`${T.wall} ${view.wallCount}`}
-                timer={myTurnTimer}
               />
               <Pond side={1} discards={view.players[seatAt(1)].discards} tileWidth={pondTile} perLine={pondColumn} lastDiscard={marked(seatAt(1))} />
             </View>
@@ -428,11 +433,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
             <View style={styles.actions}>
               {/* While the claim fan is up, the tip sits to its left instead of under it */}
               {tipId && <CoachTip key={tipId} id={tipId} offset={tipId === 'claim' || (tipId === 'win' && stage.kind !== 'turn') ? claimFanSize(handTile).width + 8 : 0} />}
-              {timeRunningOut && (
-                <PopIn key={`warn${myTurnTimer}`} from={1.06} style={styles.warning}>
-                  <Text style={styles.warningText}>⏰ {T.timeoutWarning(myTurnTimer)}</Text>
-                </PopIn>
-              )}
+              {!table.autoPlay && <TimeoutWarning />}
               {!table.autoPlay && (
                 <ActionBar
                   view={view}
@@ -442,7 +443,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
                   onHint={onHint}
                   claimHint={claimHint?.version === view.version ? claimHint.action : null}
                   nameOf={(seat) => table.seats[seat].name}
-                  claimCountdown={table.timer?.kind === 'claim' && !table.autoPlay ? myTurnTimer : null}
                 />
               )}
               {/* Takes the action buttons' place while auto-playing, beside the waits rather than over them. Once I've won at 血战 the hand goes on without me, so 托管 no longer matters (and the skip button takes that spot) */}
@@ -484,7 +484,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
             discardable={table.autoPlay || (iWon && !view.ruleSet.xueliu) ? null : (view.legal.discard ?? null)}
             selected={selected.map((s) => s.key)}
             onSelect={onSelect}
-            onDiscard={(tile: TileKind) => game.act({ type: 'discard', tile })}
+            onDiscard={onDiscard}
             onHover={setHovered}
             magnify={portrait || handTile < 36}
             kongable={table.autoPlay ? [] : (view.legal.selfKong ?? [])}
@@ -511,7 +511,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           chatButton={chatButton}
           table={table}
           result={view.result}
-          countdown={table.timer?.kind === 'nextHand' ? countdown : null}
           gameCoins={gameCoins}
           rank={table.gameOver && game.lastRank?.gameId === table.gameId ? game.lastRank : null}
           committedAt={game.commitments[`${table.gameId}:${table.handIndex}`] ?? null}
@@ -565,7 +564,18 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           }}
         />
       )}
-    </Felt>
+      </Felt>
+    </TableClock>
+  );
+}
+
+function TimeoutWarning() {
+  const seconds = useSeconds('turn');
+  if (seconds === null || seconds > 5) return null;
+  return (
+    <PopIn from={1.06} style={styles.warning}>
+      <Text style={styles.warningText}>⏰ {T.timeoutWarning(seconds)}</Text>
+    </PopIn>
   );
 }
 
@@ -655,7 +665,14 @@ function useTableMoments(events: TimedEvent[], sideOf: (seat: Seat) => Side, vie
     });
 
   // Only the newest discard, and only until the next action, unless the claim window is still open.
-  const last = [...events].reverse().find((e) => e.event.type === 'discard' || e.event.type === 'draw' || e.event.type === 'pong' || e.event.type === 'kong');
+  let last: TimedEvent | undefined;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const { type } = events[i].event;
+    if (type === 'discard' || type === 'draw' || type === 'pong' || type === 'kong') {
+      last = events[i];
+      break;
+    }
+  }
   let spotlight: Spotlight | null = null;
   if (last?.event.type === 'discard') {
     const claimOpen = view.stage.kind === 'claim' && view.stage.discarder === last.event.seat;

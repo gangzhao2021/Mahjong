@@ -24,19 +24,14 @@ export async function loadTutorialProgress(): Promise<string[]> {
   }
 }
 
-// The lobby can request progress immediately after a lesson ends.
+// Serialize writes so a later lesson cannot be overwritten by an earlier save.
 let saving = Promise.resolve();
 
-export function TutorialScreen({ onExit }: { onExit(): void }) {
-  const [done, setDone] = useState<string[] | null>(null);
+export function TutorialScreen({ done, setDone, onExit }: { done: string[] | null; setDone(ids: string[]): void; onExit(): void }) {
   const [lesson, setLesson] = useState<Lesson | null>(null);
   // One card per row on a phone held upright, two on a small landscape screen, three when there's room.
   const { width, height, large, short } = useViewport();
   const cardBasis = large || width < 520 ? '100%' : width < 800 ? '45%' : '30%';
-
-  useEffect(() => {
-    void loadTutorialProgress().then(setDone);
-  }, []);
 
   const complete = useCallback((id: string) => {
     if (!done || done.includes(id)) return;
@@ -45,7 +40,7 @@ export function TutorialScreen({ onExit }: { onExit(): void }) {
     saving = saving.then(() => AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(updated))).catch(() => {
       // Keep this session's progress even if device storage is unavailable.
     });
-  }, [done]);
+  }, [done, setDone]);
 
   if (!done) return <Felt style={styles.loading}><Text style={styles.subtitle}>{T.loading}</Text></Felt>;
   if (lesson) {

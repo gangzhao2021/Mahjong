@@ -1,6 +1,6 @@
 import { apply, customHand, parseTiles, type Action, type HandState } from '@mahjong/engine';
-import { describe, expect, it } from 'vitest';
-import { reviewHand } from './review';
+import { describe, expect, it, vi } from 'vitest';
+import { reviewHand, scheduleReview } from './review';
 
 const t = (s: string) => parseTiles(s)[0];
 const start = customHand({
@@ -33,4 +33,35 @@ describe('hand review', () => {
   it('only reviews my own discards', () => {
     expect(reviewHand(stepsAfter('1m'), 1)).toEqual([]);
   });
+});
+
+it('defers review, yields between steps and cancels pending work on exit', () => {
+  const frames = new Map<number, () => void>();
+  let id = 0;
+  const advance = () => {
+    const next = frames.get(id)!;
+    frames.delete(id);
+    next();
+  };
+  vi.stubGlobal('requestAnimationFrame', (work: () => void) => {
+    frames.set(++id, work);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (key: number) => frames.delete(key));
+  try {
+    const steps = [...stepsAfter('1m'), ...stepsAfter('9s')];
+    const done = vi.fn();
+    let time = 0;
+    vi.stubGlobal('performance', { now: () => time += 5 });
+    const cancel = scheduleReview(steps, 0, done);
+    advance();
+    expect(done).not.toHaveBeenCalled();
+    cancel();
+    expect(frames.size).toBe(0);
+    scheduleReview(steps, 0, done);
+    for (let i = 1; i < steps.length; i++) advance();
+    expect(done).toHaveBeenCalledExactlyOnceWith(reviewHand(steps, 0));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

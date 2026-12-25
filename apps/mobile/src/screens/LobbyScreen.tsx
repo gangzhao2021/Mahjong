@@ -54,7 +54,6 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [friendOpen, setFriendOpen] = useState(false);
-  const [pressedTable, setPressedTable] = useState<string | null>(null);
   const { width, height, large, short, fontScale } = useViewport();
   const online = status === 'online';
   const limit = account.playLimit;
@@ -103,16 +102,14 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
         ? T.noCoins
         : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
     return (
-      <View key={t.id} style={[styles.card, single && styles.singleCard, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || !affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
+      <View key={t.id} style={[styles.card, single && styles.singleCard, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || !affordable || blocked) && styles.disabled]}>
         {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${tableName(t)}, ${cardInfo}`}
           disabled={!online || blocked || !affordable}
           onPress={() => play(t.id)}
-          onPressIn={() => setPressedTable(t.id)}
-          onPressOut={() => setPressedTable(null)}
-          style={styles.cardTap}
+          style={({ pressed }) => [styles.cardTap, pressed && styles.cardDown]}
         />
         {t.id === quick.id && !large && (
           <View pointerEvents="none" style={styles.badgeWrap}>
@@ -518,6 +515,7 @@ const styles = StyleSheet.create({
   },
   cardNarrow: { gap: 6, paddingHorizontal: 7 },
   recommended: { borderColor: '#f1cb72', backgroundColor: '#205840' },
+  cardDown: { backgroundColor: 'rgba(255, 223, 127, 0.16)' },
   cardTap: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 14 },
   stake: { borderWidth: 4, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   stakeLabel: { fontWeight: '900', fontVariant: ['tabular-nums'] },

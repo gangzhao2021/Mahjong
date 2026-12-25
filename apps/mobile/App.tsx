@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn } from './src/components/ActionBar';
-import { Felt } from './src/components/Felt';
+import { Felt, FeltBackground } from './src/components/Felt';
 import { Sheet } from './src/components/Sheet';
 import { useBackPress } from './src/components/useBackPress';
 import { useBreakReminder } from './src/useBreakReminder';
@@ -63,7 +63,7 @@ function Main() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [tutorialDone, setTutorialDone] = useState(-1);
+  const [progress, setProgress] = useState<string[] | null>(null);
   const [configFailed, setConfigFailed] = useState(false);
   const [consented, setConsented] = useState<boolean | undefined>(undefined);
   useEffect(() => {
@@ -84,8 +84,8 @@ function Main() {
     if (info?.region === 'china' && getLocale() !== 'zh') changeLocale('zh', false);
   }, [info]);
   useEffect(() => {
-    if (!tutorialOpen) void loadTutorialProgress().then((d) => setTutorialDone(d.length));
-  }, [tutorialOpen]);
+    void loadTutorialProgress().then(setProgress);
+  }, []);
   const lastOptions = useRef<GameOptions>({ tableId: 'practice' });
 
   useEffect(() => {
@@ -177,7 +177,7 @@ function Main() {
     screen = <RulesScreen onClose={() => setRulesOpen(false)} />;
   } else if (tutorialOpen) {
     // Runs locally: works offline and before signing in.
-    screen = <TutorialScreen onExit={() => setTutorialOpen(false)} />;
+    screen = <TutorialScreen done={progress} setDone={setProgress} onExit={() => setTutorialOpen(false)} />;
   } else if (consented === false) {
     // Nothing is collected until the player agrees (PRD Appendix D.7).
     screen = <ConsentScreen onAgree={() => setConsented(true)} onOpenTutorial={() => setTutorialOpen(true)} global={info?.region !== 'china'} />;
@@ -218,7 +218,7 @@ function Main() {
         onOpenRules={() => setRulesOpen(true)}
         friendRoom={game.friendRoom}
         friend={{ create: game.createFriendRoom, join: game.joinFriendRoom, leave: game.leaveFriendRoom, start: game.startFriendRoom }}
-        tutorialDone={tutorialDone}
+        tutorialDone={progress?.length ?? -1}
       />
     );
   }
@@ -230,7 +230,8 @@ function Main() {
   return (
     <View style={styles.root}>
       <StatusBar hidden />
-      <View style={styles.root} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+      <FeltBackground />
+      <View style={{ flex: 1 }} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
         {screen}
       </View>
       {info && token && game.account && accountOpen && !game.table && (
