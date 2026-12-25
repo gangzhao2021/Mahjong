@@ -20,25 +20,50 @@ export interface ReviewNote {
 /** Fewer useful draws than this (and at least a quarter fewer) counts as a clear miss. */
 const MIN_ACCEPTANCE_GAP = 4;
 
-export function reviewHand(steps: readonly { state: HandState; action: Action | null }[], seat: Seat): ReviewNote[] {
+type Steps = readonly { state: HandState; action: Action | null }[];
+
+function reviewStep(steps: Steps, seat: Seat, i: number): ReviewNote | undefined {
+  const action = steps[i].action;
+  if (action?.type !== 'discard' || action.seat !== seat) return;
+  const view = viewFor(steps[i - 1].state, seat);
+  const me = view.players[seat];
+  const candidates = view.legal.discard ?? [];
+  // Forced void-suit discards are not a choice worth reviewing.
+  if (candidates.length < 2 || candidates.every((t) => suitOf(t) === me.voidSuit)) return;
+  const ranked = rankDiscards(view, candidates, 'beginner').sort((a, b) => a.shanten - b.shanten || b.acceptance - a.acceptance);
+  const best = ranked[0];
+  const played = ranked.find((r) => r.tile === action.tile);
+  if (!played || played.tile === best.tile) return;
+  if (played.shanten > best.shanten) {
+    return { step: i, played: played.tile, better: best.tile, kind: 'shanten', playedAcceptance: played.acceptance, betterAcceptance: best.acceptance };
+  } else if (best.acceptance - played.acceptance >= MIN_ACCEPTANCE_GAP && played.acceptance <= best.acceptance * 0.75) {
+    return { step: i, played: played.tile, better: best.tile, kind: 'acceptance', playedAcceptance: played.acceptance, betterAcceptance: best.acceptance };
+  }
+}
+
+export function reviewHand(steps: Steps, seat: Seat): ReviewNote[] {
   const notes: ReviewNote[] = [];
   for (let i = 1; i < steps.length; i++) {
-    const action = steps[i].action;
-    if (action?.type !== 'discard' || action.seat !== seat) continue;
-    const view = viewFor(steps[i - 1].state, seat);
-    const me = view.players[seat];
-    const candidates = view.legal.discard ?? [];
-    // Forced void-suit discards are not a choice worth reviewing.
-    if (candidates.length < 2 || candidates.every((t) => suitOf(t) === me.voidSuit)) continue;
-    const ranked = rankDiscards(view, candidates, 'beginner').sort((a, b) => a.shanten - b.shanten || b.acceptance - a.acceptance);
-    const best = ranked[0];
-    const played = ranked.find((r) => r.tile === action.tile);
-    if (!played || played.tile === best.tile) continue;
-    if (played.shanten > best.shanten) {
-      notes.push({ step: i, played: played.tile, better: best.tile, kind: 'shanten', playedAcceptance: played.acceptance, betterAcceptance: best.acceptance });
-    } else if (best.acceptance - played.acceptance >= MIN_ACCEPTANCE_GAP && played.acceptance <= best.acceptance * 0.75) {
-      notes.push({ step: i, played: played.tile, better: best.tile, kind: 'acceptance', playedAcceptance: played.acceptance, betterAcceptance: best.acceptance });
-    }
+    const note = reviewStep(steps, seat, i);
+    if (note) notes.push(note);
   }
   return notes;
+}
+
+/** Let the replay mount first. Yield between decisions once the frame budget is spent. */
+export function scheduleReview(steps: Steps, seat: Seat, complete: (notes: ReviewNote[]) => void) {
+  let index = 1;
+  const notes: ReviewNote[] = [];
+  const work = () => {
+    const until = performance.now() + 4;
+    while (index < steps.length) {
+      const note = reviewStep(steps, seat, index++);
+      if (note) notes.push(note);
+      if (performance.now() >= until) break;
+    }
+    if (index < steps.length) frame = requestAnimationFrame(work);
+    else complete(notes);
+  };
+  let frame = requestAnimationFrame(work);
+  return () => cancelAnimationFrame(frame);
 }

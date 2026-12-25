@@ -1,11 +1,13 @@
 /** Small presentational pieces of the table: melds, ponds, seat cards, countdown. */
 import { colors } from '../theme';
 import type { DiscardRecord, Meld, Suit, WinRecord } from '@mahjong/engine';
-import type { AiLevel, SeatInfo, TimerInfo } from '@mahjong/protocol';
-import { useEffect, useState } from 'react';
+import type { AiLevel, SeatInfo } from '@mahjong/protocol';
+import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SUIT_NAMES, T } from '../strings';
+import { sameDiscards } from './sameDiscards';
 import { PopIn } from './PopIn';
+import { useSeconds } from './TableClock';
 import { Tile } from './Tile';
 
 export function Melds({ melds, tileWidth }: { melds: Meld[]; tileWidth: number }) {
@@ -34,27 +36,39 @@ export function Melds({ melds, tileWidth }: { melds: Meld[]; tileWidth: number }
  * Side players' tiles lie sideways with their tops toward the centre.
  * side: 0 = me (bottom), 1 = right, 2 = top, 3 = left.
  */
-export function Pond({ discards, tileWidth, perLine, side, lastDiscard }: { discards: DiscardRecord[]; tileWidth: number; perLine: number; side: 0 | 1 | 2 | 3; lastDiscard: boolean }) {
-  const visible = discards.filter((d) => !d.claimed);
+interface PondProps {
+  discards: DiscardRecord[];
+  tileWidth: number;
+  perLine: number;
+  side: 0 | 1 | 2 | 3;
+  lastDiscard: boolean;
+}
+
+const PondTile = memo(function PondTile({ tile, width, side, highlighted, entering }: {
+  tile: DiscardRecord['tile']; width: number; side: PondProps['side']; highlighted: boolean; entering: boolean;
+}) {
+  // Preserve the wrapper when a later tile lands. A restored pond appears immediately.
+  const [animate] = useState(entering);
+  const face = <Tile tile={tile} width={width} rotated={side === 3 ? true : side === 1 ? 'ccw' : undefined}
+    highlighted={highlighted} style={styles.discard} />;
+  return animate ? <PopIn from={1.08}>{face}</PopIn> : face;
+});
+
+export const Pond = memo(function Pond({ discards, tileWidth, perLine, side, lastDiscard }: PondProps) {
+  const [initialLength] = useState(discards.length);
   const vertical = side === 1 || side === 3;
   const span = perLine * (tileWidth + 2);
   return (
     <View style={[styles.pond, POND_FLOW[side], vertical ? { height: span } : { width: span }]}>
-      {visible.map((d, i) => (
-        // Each discard pops in once, when it first lands in the pond.
-        <PopIn key={i} from={1.08}>
-          <Tile
-            tile={d.tile}
-            width={tileWidth}
-            rotated={side === 3 ? true : side === 1 ? 'ccw' : undefined}
-            highlighted={lastDiscard && i === visible.length - 1}
-            style={{ margin: 1 }}
-          />
-        </PopIn>
+      {discards.map((d, i) => !d.claimed && (
+        <PondTile key={i} tile={d.tile} width={tileWidth} side={side}
+          highlighted={lastDiscard && i === discards.length - 1}
+          entering={i === discards.length - 1 && i >= initialLength} />
       ))}
     </View>
   );
-}
+}, (a, b) => a.side === b.side && a.tileWidth === b.tileWidth && a.perLine === b.perLine &&
+  a.lastDiscard === b.lastDiscard && sameDiscards(a.discards, b.discards));
 
 /** Reading order of each pond from its owner's seat; new lines are added on the owner's side. */
 const POND_FLOW = {
@@ -137,35 +151,10 @@ export function SeatCard({ info, score, voidSuit, dealer, active, win, winCount 
   );
 }
 
-const secondsLeft = (timer: TimerInfo | null, receivedAt: number, now: number): number | null =>
-  timer ? Math.max(0, Math.ceil((timer.remainingMs - Math.max(0, now - receivedAt)) / 1000)) : null;
-
-/**
- * Seconds left on the server timer, ticking locally. It polls every 250 ms but only changes (and
- * re-renders the table) when the displayed second does.
- */
-export function useCountdown(timer: TimerInfo | null, receivedAt: number): number | null {
-  const [tick, setTick] = useState<{ timer: TimerInfo | null; receivedAt: number; seconds: number | null }>(() => ({
-    timer,
-    receivedAt,
-    seconds: secondsLeft(timer, receivedAt, Date.now()),
-  }));
-  useEffect(() => {
-    if (!timer) return;
-    const id = setInterval(() => {
-      const seconds = secondsLeft(timer, receivedAt, Date.now());
-      setTick((t) => (t.timer === timer && t.receivedAt === receivedAt && t.seconds === seconds ? t : { timer, receivedAt, seconds }));
-    }, 250);
-    return () => clearInterval(id);
-  }, [timer, receivedAt]);
-  // A freshly received snapshot shows its own time right away, before the first poll.
-  if (tick.timer !== timer || tick.receivedAt !== receivedAt) return timer ? Math.ceil(timer.remainingMs / 1000) : null;
-  return tick.seconds;
-}
-
 const skillStyle = (skill: AiLevel) => (skill === 'expert' ? styles.skillExpert : skill === 'intermediate' ? styles.skillIntermediate : styles.skillBeginner);
 
 const styles = StyleSheet.create({
+  discard: { margin: 1 },
   backsRow: { flexDirection: 'row', gap: 1 },
   backsColumn: { flexDirection: 'column', gap: 1 },
   compass: {
@@ -239,7 +228,8 @@ export function ConcealedTiles({ count, width, vertical }: { count: number; widt
 }
 
 /** Seat winds around the wall count and timer; the edge of the player to act lights up. */
-export function Compass({ winds, active, wallCount, timer }: { winds: string[]; active: number | null; wallCount: string; timer: number | null }) {
+export function Compass({ winds, active, wallCount }: { winds: string[]; active: number | null; wallCount: string }) {
+  const timer = useSeconds('turn');
   // winds[i] / active use sides: 0 = me (bottom), 1 = right, 2 = top, 3 = left.
   const edge = (side: number) => [styles.wind, WIND_POSITION[side], active === side && styles.windActive];
   return (

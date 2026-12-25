@@ -20,7 +20,7 @@ interface PanelProps {
  * - otherwise, my waits when ready (听牌).
  */
 export function InsightPanel({ view, focus, tileWidth }: PanelProps) {
-  // Hand evaluation is costly and the table re-renders with every countdown tick: only redo it when the view or focus changes.
+  // Hand evaluation is costly: only redo it when the view or focus changes.
   const insight = useMemo(() => computeInsight(view, focus), [view, focus]);
   if (!insight) return null;
   if (insight.kind === 'discard') {

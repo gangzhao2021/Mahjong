@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { playSfx } from '../audio/sound';
 import { SUIT_NAMES, T, TILE_SUITS } from '../strings';
+import { useSeconds } from './TableClock';
 import { Tile as TileView } from './Tile';
 
 type Intent = DistributiveOmit<Action, 'seat'>;
@@ -21,8 +22,6 @@ interface Props {
   /** The AI's recommendation for the current claim, once asked for. */
   claimHint: Intent | null;
   nameOf(seat: Seat): string;
-  /** Seconds left to answer a claim, shown on the claim buttons (null = no timer). */
-  claimCountdown: number | null;
 }
 
 /**
@@ -45,7 +44,7 @@ function useArmed(mode: string | null): boolean {
   return mode !== null && armedMode === mode;
 }
 
-export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claimHint, nameOf, claimCountdown }: Props) {
+export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claimHint, nameOf }: Props) {
   const legal = view.legal;
   const me = view.players[view.seat];
   const stage = view.stage;
@@ -105,7 +104,6 @@ export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claim
         tileWidth={tileWidth}
         options={options}
         suggested={claimHint?.type ?? null}
-        countdown={claimCountdown}
         onAct={(type) => armed && onAct({ type })}
         onHint={onHint}
       />
@@ -162,7 +160,6 @@ function ClaimFan({
   tileWidth,
   options,
   suggested,
-  countdown,
   onAct,
   onHint,
 }: {
@@ -170,10 +167,10 @@ function ClaimFan({
   tileWidth: number;
   options: ClaimOption[];
   suggested: string | null;
-  countdown: number | null;
   onAct(type: ClaimOption): void;
   onHint(): void;
 }) {
+  const countdown = useSeconds('claim');
   const { button, radius, width } = claimFanSize(tileWidth);
   const centerTile = Math.round(tileWidth * 0.85);
   const height = radius + button / 2 + centerTile * 1.4 * 0.5 + 12;

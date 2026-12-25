@@ -11,6 +11,7 @@ import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { PopIn } from './PopIn';
 import { Melds } from './TableParts';
+import { useSeconds } from './TableClock';
 import { Tile } from './Tile';
 
 interface Props {
@@ -18,7 +19,6 @@ interface Props {
   chatButton: ReactNode;
   table: TableSnapshot;
   result: HandResult;
-  countdown: number | null;
   /** Coins settled for this hand, once the wallet update has arrived. */
   handCoins: number | null;
   gameCoins: number;
@@ -31,9 +31,23 @@ interface Props {
   onHome(): void;
 }
 
-export function ResultPanel({ hidden, chatButton, table, result, countdown, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
-  // In a friend room the next hand waits for everyone; show that this player is ready.
+function NextHandButton({ friend, onNextHand }: { friend: boolean; onNextHand(): void }) {
+  const countdown = useSeconds('nextHand');
   const [ready, setReady] = useState(false);
+  return (
+    <Btn
+      label={ready && friend ? T.friend.readyWaiting : countdown !== null ? `${T.nextHand} (${countdown})` : T.nextHand}
+      disabled={ready && friend}
+      primary={!ready}
+      onPress={() => {
+        setReady(true);
+        onNextHand();
+      }}
+    />
+  );
+}
+
+export function ResultPanel({ hidden, chatButton, table, result, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
   // Winning hands as large as the panel allows: up to 18 tiles (four kongs) on a line or two.
   const { width, height, fontScale } = useWindowDimensions();
   const compact = height < 430;
@@ -76,15 +90,7 @@ export function ResultPanel({ hidden, chatButton, table, result, countdown, hand
           {table.stake.kind !== 'friend' && <Btn label={T.newGame} primary onPress={onNewGame} />}
         </>
       ) : (
-        <Btn
-          label={ready && table.stake.kind === 'friend' ? T.friend.readyWaiting : countdown !== null ? `${T.nextHand} (${countdown})` : T.nextHand}
-          disabled={ready && table.stake.kind === 'friend'}
-          primary={!ready}
-          onPress={() => {
-            setReady(true);
-            onNextHand();
-          }}
-        />
+        <NextHandButton friend={table.stake.kind === 'friend'} onNextHand={onNextHand} />
       )}
     </View>
   );

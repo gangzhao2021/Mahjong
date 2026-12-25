@@ -5,7 +5,7 @@
  */
 import { colors } from '../theme';
 import { rankOf, suitOf, type Suit, type Tile as TileKind } from '@mahjong/engine';
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { RANK_NAMES, SUIT_NAMES, T } from '../strings';
 import { handAction, trackGesture, type Gesture } from './handGesture';
@@ -70,7 +70,8 @@ export function PlayerHand({ hand, drawn, voidSuit, tileWidth, discardable, sele
       {items.map((item) => (
         <HandTileView
           key={item.key === 'drawn' ? `drawn-${item.tile}` : item.key}
-          item={item}
+          itemKey={item.key}
+          tile={item.tile}
           width={tileWidth}
           gap={item.key === 'drawn' ? tileWidth * 0.4 : 1}
           selected={selected.includes(item.key)}
@@ -90,7 +91,8 @@ export function PlayerHand({ hand, drawn, voidSuit, tileWidth, discardable, sele
 }
 
 interface TileViewProps {
-  item: HandTile;
+  itemKey: string;
+  tile: TileKind;
   width: number;
   gap: number;
   selected: boolean;
@@ -108,7 +110,8 @@ interface TileViewProps {
 /** How much bigger the magnified tile is than the tile under the finger. */
 const MAGNIFY = 1.8;
 
-function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect, onDiscard, onHover, magnify, kongable, received, ready }: TileViewProps) {
+const HandTileView = memo(function HandTileView({ itemKey, tile, width, gap, selected, canDiscard, dimmed, onSelect, onDiscard, onHover, magnify, kongable, received, ready }: TileViewProps) {
+  const item = useMemo(() => ({ key: itemKey, tile }), [itemKey, tile]);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const lift = Math.round(width * 0.35);
@@ -163,11 +166,13 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
         pressStart.current = null;
         setPressed(false);
       }}
-      onPointerEnter={() => {
+      onPointerEnter={(event) => {
+        if (event.nativeEvent.pointerType === 'touch') return;
         setHovered(true);
         onHover?.(item);
       }}
-      onPointerLeave={() => {
+      onPointerLeave={(event) => {
+        if (event.nativeEvent.pointerType === 'touch') return;
         setHovered(false);
         onHover?.(null);
       }}
@@ -195,7 +200,7 @@ function HandTileView({ item, width, gap, selected, canDiscard, dimmed, onSelect
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {
