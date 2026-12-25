@@ -6,12 +6,14 @@ import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { useBackPress } from './useBackPress';
 
-export function Sheet({ title, onClose, children, width = 520, headerAction, footer }: {
+export function Sheet({ title, onClose, children, width = 520, headerAction, toolbar, contentKey, footer }: {
   title: string;
   onClose?: () => void;
   children: ReactNode;
   width?: number;
   headerAction?: ReactNode;
+  toolbar?: ReactNode;
+  contentKey?: string;
   footer?: ReactNode;
 }) {
   const edges = useOverlayEdges(12);
@@ -20,15 +22,18 @@ export function Sheet({ title, onClose, children, width = 520, headerAction, foo
     return !!onClose;
   });
   return (
-    <View style={[styles.backdrop, edges]}>
-      <View style={[styles.panel, { maxWidth: width }]}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{title}</Text>
-          {headerAction}
-          {onClose && <Btn label={T.close} onPress={onClose} />}
+    <View accessibilityViewIsModal style={[styles.backdrop, edges]}>
+      <View style={[styles.frame, { maxWidth: width }, !!toolbar && styles.tabbed]}>
+        <View style={styles.panel}>
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            {headerAction}
+            {onClose && <Btn label={T.close} onPress={onClose} />}
+          </View>
+          {toolbar && <View style={styles.toolbar}>{toolbar}</View>}
+          <ScrollView key={contentKey} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          {footer && <View style={styles.footer}>{footer}</View>}
         </View>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-        {footer && <View style={styles.footer}>{footer}</View>}
       </View>
     </View>
   );
@@ -57,13 +62,17 @@ export const formStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   backdrop: {
     position: 'absolute',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(5,23,18,0.68)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  panel: { backgroundColor: '#fdfaf2', borderRadius: 16, width: '100%', maxHeight: '100%', padding: 14 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  title: { flex: 1, marginRight: 8, fontSize: 19, fontWeight: '800', color: '#3e2723' },
+  frame: { width: '100%', maxHeight: '100%' },
+  // Keep the toolbar in place when the selected section changes height.
+  tabbed: { height: '100%', maxHeight: 480 },
+  panel: { backgroundColor: '#fdfaf2', borderRadius: 19, width: '100%', maxHeight: '100%', paddingHorizontal: 15, paddingVertical: 12 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40, paddingBottom: 8, borderBottomWidth: 1, borderColor: '#d9ded4' },
+  toolbar: { paddingTop: 10 },
+  title: { flex: 1, marginRight: 8, fontSize: 19, fontWeight: '800', color: '#153f32' },
   footer: { paddingTop: 8, borderTopWidth: 1, borderColor: '#d9ded4' },
-  body: { gap: 10, paddingBottom: 4 },
+  body: { gap: 10, paddingTop: 10, paddingBottom: 6 },
 });
