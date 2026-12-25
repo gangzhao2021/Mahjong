@@ -1,6 +1,7 @@
 /** Speech bubbles at the seats, the chat panel, and the banter setting (PRD §6, §7, §18). */
 import type { Seat } from '@mahjong/engine';
 import type { BanterLevel, ChatCatalog, ChatEntry, SeatInfo, StickerId } from '@mahjong/protocol';
+import { Ellipsis, MessageCircle, Send, Smile, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { LocalChatEntry } from '../net/useGame';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -11,7 +12,7 @@ import { useOverlayEdges } from './Felt';
 import { PopIn } from './PopIn';
 import { useKeyboardHeight } from './useKeyboardHeight';
 
-const PANEL_WIDTH = 340;
+const PANEL_WIDTH = 380;
 const PANEL_PADDING = 10;
 /** Below this height, move recipients into the header and hide optional controls. */
 const CRAMPED_HEIGHT = 320;
@@ -120,11 +121,17 @@ interface PanelProps {
 
 export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase, onSticker, onReport, reported, onBlock, onClose, banter, onBanter }: PanelProps) {
   const [text, setText] = useState('');
-  const [target, setTarget] = useState<Seat | 'table'>('table');
+  const [recipient, setRecipient] = useState<Seat | 'table'>('table');
+  const [tools, setTools] = useState<'stickers' | 'phrases' | null>(null);
+  const [actionsFor, setActionsFor] = useState<number | null>(null);
+  const targets: (Seat | 'table')[] = ['table', ...seats.filter((s) => !s.empty && !s.isHuman).map((s) => s.seat)];
+  const target = targets.includes(recipient) ? recipient : 'table';
   const edges = useOverlayEdges(PANEL_PADDING);
   const keyboard = useKeyboardHeight();
   const window = useWindowDimensions();
-  const cramped = keyboard > 0 && window.height - keyboard < CRAMPED_HEIGHT;
+  const available = window.height - keyboard;
+  const cramped = available < CRAMPED_HEIGHT;
+  const compact = available < 430;
   const list = useRef<FlatList<ChatEntry>>(null);
   const nameOf = (seat: Seat) => seats[seat]?.name ?? '';
 
@@ -135,23 +142,22 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
     setText('');
   };
 
-  const targets: (Seat | 'table')[] = ['table', ...seats.filter((s) => !s.isHuman).map((s) => s.seat)];
   // Keep the selected recipient in view when the narrower header replaces the strip.
   const recipients = (
     <ScrollView
-      key={cramped ? String(target) : 'recipients'}
+      key={compact ? String(target) : 'recipients'}
       horizontal
       keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
       style={styles.strip}
       contentContainerStyle={styles.chips}
     >
-      {(cramped ? [target, ...targets.filter((t) => t !== target)] : targets).map((t) => (
+      {(compact ? [target, ...targets.filter((t) => t !== target)] : targets).map((t) => (
         <Pressable
           key={String(t)}
           accessibilityRole="button"
           accessibilityState={{ selected: target === t }}
-          onPress={() => setTarget(t)}
+          onPress={() => setRecipient(t)}
           style={[styles.chip, target === t && styles.chipOn]}
         >
           <Text style={styles.chipText}>{t === 'table' ? T.toTable : `@${nameOf(t)}`}</Text>
@@ -160,15 +166,17 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
     </ScrollView>
   );
 
-  // The panel runs to the top, right and bottom of the screen; the left edge stays where it is.
-  const panelEdges = { ...edges, left: undefined, paddingLeft: PANEL_PADDING, width: PANEL_WIDTH + Number(edges.paddingRight) - PANEL_PADDING };
+  // Give small phones the full safe width and keep a side panel on larger screens.
+  const panelEdges = window.width <= 430 ? edges : {
+    ...edges, left: undefined, paddingLeft: PANEL_PADDING, width: Math.min(window.width * 0.78, PANEL_WIDTH + Number(edges.paddingRight) - PANEL_PADDING),
+  };
   return (
-    <View style={[styles.panel, panelEdges]}>
+    <View style={[styles.panel, panelEdges, compact && styles.compactPanel]}>
       <View style={styles.panelHeader}>
-        {cramped ? recipients : <Text style={styles.panelTitle}>{T.chat}</Text>}
-        <Btn label={T.close} onPress={onClose} />
+        {compact ? recipients : <Text style={styles.panelTitle}>{T.chat}</Text>}
+        <Btn icon={X} iconOnly label={T.close} onPress={onClose} />
       </View>
-      {!cramped && (
+      {!compact && (
         <View style={styles.banterInline}>
           <Text style={styles.banterInlineLabel}>{T.banter}</Text>
           {(['mild', 'spicy', 'quiet'] as BanterLevel[]).map((l) => (
@@ -182,28 +190,42 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
         ref={list}
         keyboardShouldPersistTaps="handled"
         onLayout={() => list.current?.scrollToEnd({ animated: false })}
-        style={[styles.log, cramped && styles.logCramped]}
+        style={styles.log}
+        contentContainerStyle={styles.messages}
+        ListEmptyComponent={<Text style={styles.emptyLog}>{T.noChat}</Text>}
         data={chat}
         keyExtractor={(e) => String(e.id)}
-        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => {
+          if (actionsFor === null || actionsFor === chat[chat.length - 1]?.id) list.current?.scrollToEnd({ animated: false });
+        }}
         renderItem={({ item }) => (
-          <View style={styles.logRow}>
-            <Text style={[styles.logLine, item.seat === mySeat && styles.mine]}>
-              <Text style={styles.logName}>{nameOf(item.seat)}</Text>
-              {item.target !== 'table' ? ` → ${nameOf(item.target)}` : ''}{T.colon}{item.text ?? ''} {stickerEmoji(catalog, item.sticker)}
-            </Text>
-            {/* AI lines and other real players' lines can be reported; a real player can also be blocked */}
-            {canReport(item, mySeat, seats) ? (
+          <View style={[styles.logRow, item.seat === mySeat && styles.mine]}>
+            <View style={styles.messageHeader}>
+              <Text style={styles.logName}>
+                {seats[item.seat]?.avatar} {nameOf(item.seat)}
+                {item.target !== 'table' ? ` → ${nameOf(item.target)}` : ''}
+              </Text>
+              {canReport(item, mySeat, seats) && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`${T.chatOptions} · ${nameOf(item.seat)}`}
+                  accessibilityState={{ expanded: actionsFor === item.id }} hitSlop={5}
+                  onPress={() => setActionsFor(actionsFor === item.id ? null : item.id)} style={styles.more}>
+                  <Ellipsis size={20} color="#335d4c" />
+                </Pressable>
+              )}
+            </View>
+            {!!item.text && <Text style={styles.logLine}>{item.text}</Text>}
+            {!!item.sticker && <Text style={styles.stickerText}>{stickerEmoji(catalog, item.sticker)}</Text>}
+            {actionsFor === item.id && canReport(item, mySeat, seats) ? (
               <View style={styles.lineActions}>
                 {reported.includes(item.id) ? (
                   <Text style={styles.reported}>{T.reported}</Text>
                 ) : (
-                  <Pressable onPress={() => onReport(item.id)} accessibilityRole="button" accessibilityLabel={`${T.report} ${item.text}`} hitSlop={8}>
+                  <Pressable onPress={() => onReport(item.id)} accessibilityRole="button" accessibilityLabel={`${T.report} ${item.text}`}>
                     <Text style={styles.report}>{T.report}</Text>
                   </Pressable>
                 )}
                 {item.kind !== 'ai' && (
-                  <Pressable onPress={() => onBlock(item.seat)} accessibilityRole="button" accessibilityLabel={`${T.block} ${nameOf(item.seat)}`} hitSlop={8}>
+                  <Pressable onPress={() => onBlock(item.seat)} accessibilityRole="button" accessibilityLabel={`${T.block} ${nameOf(item.seat)}`}>
                     <Text style={styles.report}>{T.block}</Text>
                   </Pressable>
                 )}
@@ -214,21 +236,42 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
       />
       {!cramped && (
         <>
-          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
-            {catalog?.stickers.map((s) => (
-              <Pressable key={s.id} onPress={() => onSticker(s.id)} accessibilityLabel={s.label} style={styles.sticker}>
-                <Text style={styles.stickerText}>{s.emoji}</Text>
+          {!compact && recipients}
+          <View style={styles.toolbar}>
+            {catalog && (['stickers', 'phrases'] as const).map((key) => {
+              const Icon = key === 'stickers' ? Smile : MessageCircle;
+              return (
+                <Pressable key={key} onPress={() => setTools(tools === key ? null : key)}
+                  accessibilityRole="button" accessibilityState={{ expanded: tools === key }}
+                  style={[styles.tool, tools === key && styles.chipOn]}>
+                  <Icon size={16} color="#254d3f" />
+                  <Text style={styles.chipText}>{key === 'stickers' ? T.stickers : T.quickPhrases}</Text>
+                </Pressable>
+              );
+            })}
+            {compact && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`${T.banter} · ${T.banterLevels[banter]}`}
+                style={styles.tool} onPress={() => onBanter(banter === 'mild' ? 'spicy' : banter === 'spicy' ? 'quiet' : 'mild')}>
+                <Text style={styles.chipText}>{T.banterLevels[banter]}</Text>
               </Pressable>
-            ))}
-          </ScrollView>
-          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
-            {catalog?.quickPhrases.map((q) => (
-              <Pressable key={q.id} onPress={() => onQuickPhrase(q.id)} style={styles.chip}>
-                <Text style={styles.chipText}>{q.text}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          {recipients}
+            )}
+          </View>
+          {tools && (
+            <>
+              {target !== 'table' && <Text style={styles.notice}>{T.tableOnly}</Text>}
+              <ScrollView key={tools} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
+                {tools === 'stickers' ? catalog?.stickers.map((s) => (
+                  <Pressable key={s.id} onPress={() => onSticker(s.id)} accessibilityRole="button" accessibilityLabel={s.label} style={styles.sticker}>
+                    <Text style={styles.stickerText}>{s.emoji}</Text>
+                  </Pressable>
+                )) : catalog?.quickPhrases.map((q) => (
+                  <Pressable key={q.id} onPress={() => onQuickPhrase(q.id)} accessibilityRole="button" style={styles.chip}>
+                    <Text style={styles.chipText}>{q.text}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </>
+          )}
         </>
       )}
       <View style={styles.inputRow}>
@@ -236,12 +279,14 @@ export function ChatPanel({ chat, catalog, seats, mySeat, onSend, onQuickPhrase,
           style={styles.input}
           value={text}
           onChangeText={setText}
-          placeholder={T.chatPlaceholder}
+          accessibilityLabel={T.chatPlaceholder}
+          placeholder={target === 'table' ? T.chatPlaceholder : `@${nameOf(target)}`}
+          placeholderTextColor="#56675e"
           maxLength={getLocale() === 'en' ? 150 : 60}
           onSubmitEditing={send}
           returnKeyType="send"
         />
-        <Btn label={T.send} primary disabled={!text.trim()} onPress={send} />
+        <Btn icon={Send} label={T.send} primary disabled={!text.trim()} onPress={send} />
       </View>
     </View>
   );
@@ -290,29 +335,34 @@ const styles = StyleSheet.create({
   bubbleSticker: { fontSize: 26 },
   panel: {
     position: 'absolute',
-    maxWidth: '75%',
-    backgroundColor: 'rgba(253,250,242,0.98)',
-    gap: 6,
+    backgroundColor: '#fdfaf2',
+    gap: 7,
   },
-  panelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  panelTitle: { fontSize: 16, fontWeight: '800', color: '#3e2723' },
-  log: { flex: 1, minHeight: 80 },
-  logCramped: { minHeight: 0 },
-  logRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  logLine: { color: '#37474f', fontSize: 13, paddingVertical: 2, flexShrink: 1 },
-  report: { color: '#90a4ae', fontSize: 11, textDecorationLine: 'underline' },
-  reported: { color: '#90a4ae', fontSize: 11 },
-  lineActions: { flexDirection: 'row', gap: 10 },
-  mine: { color: '#1b5e20' },
-  logName: { fontWeight: '700' },
-  // One horizontally scrolling row each, so the log keeps most of the height on phones.
-  strip: { flexGrow: 0 },
-  chips: { flexDirection: 'row', gap: 4, alignItems: 'center' },
-  chip: { backgroundColor: '#eceff1', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
-  chipOn: { backgroundColor: '#ffd54f' },
-  chipText: { fontSize: 12, color: '#263238' },
-  sticker: { padding: 2 },
-  stickerText: { fontSize: 22 },
+  compactPanel: { gap: 4 },
+  panelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
+  panelTitle: { fontSize: 20, fontWeight: '900', color: '#174437' },
+  log: { flex: 1, minHeight: 0, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#d7e0d5' },
+  messages: { paddingVertical: 8, gap: 8 },
+  emptyLog: { textAlign: 'center', color: '#52645c', paddingVertical: 12 },
+  logRow: { alignSelf: 'flex-start', maxWidth: '92%', paddingHorizontal: 12, paddingVertical: 7, gap: 2, backgroundColor: '#e8eee5', borderRadius: 14, borderTopLeftRadius: 3 },
+  mine: { alignSelf: 'flex-end', backgroundColor: '#ffedbd', borderTopLeftRadius: 14, borderTopRightRadius: 3 },
+  messageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  logName: { flexShrink: 1, fontSize: 13, color: '#315646', fontWeight: '800' },
+  more: { alignItems: 'center', justifyContent: 'center', width: 32, height: 28 },
+  logLine: { color: '#20382e', fontSize: 15, lineHeight: 21 },
+  report: { color: '#942d20', fontSize: 13, padding: 9, fontWeight: '700' },
+  reported: { color: '#41554d', fontSize: 13 },
+  lineActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  strip: { flexGrow: 0, flexShrink: 1 },
+  chips: { flexDirection: 'row', gap: 5, alignItems: 'center' },
+  chip: { backgroundColor: '#e5ebe3', borderRadius: 12, paddingHorizontal: 11, minHeight: 36, justifyContent: 'center' },
+  chipOn: { backgroundColor: '#ffdf80' },
+  chipText: { fontSize: 13, color: '#214737', fontWeight: '700' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tool: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 36, borderRadius: 12, backgroundColor: '#f3efe3' },
+  notice: { color: '#624d24', fontSize: 12 },
+  sticker: { padding: 6 },
+  stickerText: { fontSize: 23 },
   inputRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   input: {
     flex: 1,

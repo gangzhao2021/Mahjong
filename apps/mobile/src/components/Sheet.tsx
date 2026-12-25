@@ -6,7 +6,14 @@ import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { useBackPress } from './useBackPress';
 
-export function Sheet({ title, onClose, children, width = 520 }: { title: string; onClose?: () => void; children: ReactNode; width?: number }) {
+export function Sheet({ title, onClose, children, width = 520, headerAction, footer }: {
+  title: string;
+  onClose?: () => void;
+  children: ReactNode;
+  width?: number;
+  headerAction?: ReactNode;
+  footer?: ReactNode;
+}) {
   const edges = useOverlayEdges(12);
   useBackPress(() => {
     onClose?.();
@@ -17,9 +24,11 @@ export function Sheet({ title, onClose, children, width = 520 }: { title: string
       <View style={[styles.panel, { maxWidth: width }]}>
         <View style={styles.header}>
           <Text style={styles.title}>{title}</Text>
+          {headerAction}
           {onClose && <Btn label={T.close} onPress={onClose} />}
         </View>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        {footer && <View style={styles.footer}>{footer}</View>}
       </View>
     </View>
   );
@@ -55,5 +64,6 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: '#fdfaf2', borderRadius: 16, width: '100%', maxHeight: '100%', padding: 14 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   title: { flex: 1, marginRight: 8, fontSize: 19, fontWeight: '800', color: '#3e2723' },
+  footer: { paddingTop: 8, borderTopWidth: 1, borderColor: '#d9ded4' },
   body: { gap: 10, paddingBottom: 4 },
 });
