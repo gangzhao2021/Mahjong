@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { Keyboard, Platform, useWindowDimensions, type KeyboardEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { keyboardOverlap } from './inputLayout';
 
-/** How far the on-screen keyboard reaches up from the bottom of the screen, 0 while it is hidden. */
+// React Native Web also fires on-drag dismissal for programmatic scrollTo calls.
+export const keyboardDismissMode = Platform.OS === 'web' ? 'none' : 'on-drag';
+
+/** The part of this window still covered by the keyboard. */
 export function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
-  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
+  const [frame, setFrame] = useState(() => Keyboard.metrics?.());
   useEffect(() => {
-    // iOS announces the keyboard early enough to move with it; Android only has the "did" events.
     const ios = Platform.OS === 'ios';
-    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
-    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
+    const update = (event: KeyboardEvent) => setFrame(event.endCoordinates);
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', update);
+    const change = ios ? Keyboard.addListener('keyboardWillChangeFrame', update) : null;
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setFrame(undefined));
     return () => {
       show.remove();
+      change?.remove();
       hide.remove();
     };
   }, []);
-  // Android leaves the navigation bar out of the height it reports.
-  return height > 0 && Platform.OS === 'android' ? height + insets.bottom : height;
+  return keyboardOverlap(height, frame, Platform.OS === 'android' ? bottom : 0);
 }

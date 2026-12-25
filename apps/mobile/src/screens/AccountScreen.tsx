@@ -4,7 +4,8 @@ import type { AccountSummary, BanterLevel, LoginMethod, ServerInfo } from '@mahj
 import { Coins } from 'lucide-react-native';
 import { LoadFeedback } from '../components/LoadFeedback';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
 import { AboutSheet } from './AboutSheet';
 import { Choices } from '../components/Choices';
@@ -121,7 +122,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
         <>
           <View style={formStyles.row}>
             <Text style={formStyles.label}>{T.nickname}</Text>
-            <TextInput accessibilityLabel={T.nickname} style={[formStyles.input, styles.input]} value={nickname} onChangeText={setNickname} maxLength={12} />
+            <FormInput returnKeyType="done" accessibilityLabel={T.nickname} style={[formStyles.input, styles.input]} value={nickname} onChangeText={setNickname} maxLength={12} />
             <Btn label={T.save} disabled={!nickname.trim() || nickname.trim() === account.nickname} primary onPress={() => patch({ nickname: nickname.trim() })} />
           </View>
           <Text style={styles.section}>{T.avatar}</Text>
@@ -212,7 +213,7 @@ const styles = StyleSheet.create({
   coins: { fontWeight: '900', color: colors.highlight, fontSize: 16 },
   sound: { flexGrow: 1, flexBasis: 120, gap: 4, paddingHorizontal: 10, backgroundColor: colors.soft, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   section: { ...typography.section, color: colors.ink, marginTop: 4 },
-  input: { flexGrow: 1, flexBasis: 150, minWidth: 85 },
+  input: { flexGrow: 1, flexBasis: 178, minWidth: 120 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', borderTopWidth: 1, borderColor: '#dfdcd1', paddingTop: 14 },
   avatar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.soft },
   avatarOn: { backgroundColor: colors.highlight },

@@ -2,11 +2,12 @@
 import { colors } from '../theme';
 import type { AccountSummary, LoginMethod, ServerInfo } from '@mahjong/protocol';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { mobileNumber, smsFormat } from '../auth/fields';
 import { appleAvailable, signInWithApple, signInWithGoogle, signInWithWechat, SignInUnavailable } from '../auth/social';
 import { BookOpen, UserRound } from 'lucide-react-native';
+import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
 import { EntryPage, EntryTitle } from '../components/EntryPage';
 import { formStyles } from '../components/Sheet';
@@ -116,6 +117,7 @@ export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
 }
 
 export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmit(phone: string, code: string): void; onError(message: string | null): void }) {
+  const nextField = useRef<TextInput>(null);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
@@ -130,6 +132,10 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
     const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [cooldown]);
+
+  useEffect(() => {
+    if (!sending && sentTo && sentTo === number && cooldown === 60) nextField.current?.focus();
+  }, [sending, sentTo, number, cooldown]);
 
   const send = async () => {
     if (!number || sending || busy || cooldown > 0) return;
@@ -149,7 +155,7 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
   return (
     <View style={styles.phone}>
       <Text style={formStyles.label}>{T.login.phonePlaceholder}</Text>
-      <TextInput
+      <FormInput returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => nextField.current?.focus()}
         style={styles.input} accessibilityLabel={T.login.phonePlaceholder} keyboardType="phone-pad"
         autoComplete="tel" value={phone} editable={!busy && !sending} maxLength={24}
         onBlur={() => setPhoneTouched(true)}
@@ -165,7 +171,7 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
       {phoneTouched && !!phone && !number && <Text accessibilityRole="alert" style={formStyles.error}>{T.loginErrors.invalidPhone}</Text>}
       <Text style={formStyles.label}>{T.login.codePlaceholder}</Text>
       <View style={styles.codeRow}>
-        <TextInput
+        <FormInput inputRef={nextField} returnKeyType="done"
           style={[styles.input, styles.code]} accessibilityLabel={T.login.codePlaceholder}
           value={code} onChangeText={(v) => { setCode(v); onError(null); }} editable={!busy && !sending}
           keyboardType="number-pad" autoComplete="one-time-code" onBlur={() => setCodeTouched(true)} maxLength={6}
@@ -188,8 +194,8 @@ const styles = StyleSheet.create({
   pending: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   phone: { gap: 7 },
   input: { ...formStyles.input, minWidth: 0, fontVariant: ['tabular-nums'] },
-  codeRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  code: { flex: 1, paddingHorizontal: 8 },
+  codeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  code: { flexGrow: 1, flexBasis: 128, paddingHorizontal: 8 },
   appleButton: { width: '100%', height: 44 },
   advisory: { width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', gap: 12 },
   advisoryText: { flex: 1, color: colors.light, lineHeight: 18, fontSize: 12, textAlign: 'center' },
