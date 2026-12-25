@@ -15,11 +15,11 @@ export function SettingsSheet({ onClose }: { onClose(): void }) {
   const sound = useSoundSettings();
   const toggle = (label: string, value: boolean, onChange: (v: boolean) => void, hint?: string) => (
     <View style={styles.row}>
-      <Pressable style={styles.copy} onPress={() => onChange(!value)} accessible={false} focusable={false}>
+      <Pressable style={styles.copy} onPress={() => onChange(!value)} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" focusable={false}>
         <Text style={formStyles.label}>{label}</Text>
         {hint && <Text style={styles.hint}>{hint}</Text>}
       </Pressable>
-      <Switch {...switchColors} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} />
+      <Switch {...switchColors} accessibilityLabel={hint ? [label, hint].join(', ') : label} value={value} onValueChange={onChange} />
     </View>
   );
   return (

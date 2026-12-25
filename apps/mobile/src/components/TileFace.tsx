@@ -148,9 +148,9 @@ function TileFaceView({ tile, width, height }: { tile: Tile; width: number; heig
     const english = getLocale() === 'en';
     return (
       <View style={[styles.chars, { width, height }]}>
-        <Text style={[styles.numeral, { fontSize: Math.round(width * 0.44), lineHeight: Math.round(width * 0.5) }]}>{RANK_NAMES_ZH[rank - 1]}</Text>
-        <Text style={[styles.wan, { fontSize: Math.round(width * 0.42), lineHeight: Math.round(width * 0.48) }]}>萬</Text>
-        {english && width >= 34 && <Text style={[styles.index, { fontSize: Math.max(7, Math.round(width * 0.2)) }]}>{rank}</Text>}
+        <Text allowFontScaling={false} style={[styles.numeral, { fontSize: Math.round(width * 0.44), lineHeight: Math.round(width * 0.5) }]}>{RANK_NAMES_ZH[rank - 1]}</Text>
+        <Text allowFontScaling={false} style={[styles.wan, { fontSize: Math.round(width * 0.42), lineHeight: Math.round(width * 0.48) }]}>萬</Text>
+        {english && width >= 34 && <Text allowFontScaling={false} style={[styles.index, { fontSize: Math.max(7, Math.round(width * 0.2)) }]}>{rank}</Text>}
       </View>
     );
   }

@@ -97,7 +97,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
   return (
     <Sheet title={T.account} onClose={onClose} width={620}>
       <View style={styles.profile}>
-        <Text style={styles.portrait}>{account.avatar}</Text>
+        <Text allowFontScaling={false} style={styles.portrait}>{account.avatar}</Text>
         <View style={styles.entry}>
           <Text style={styles.name}>{account.nickname}</Text>
           <Text style={styles.rank}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
@@ -129,7 +129,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
             {info.avatars.map((a) => (
               <Pressable key={a} accessibilityRole="button" accessibilityState={{ selected: a === account.avatar }}
                 accessibilityLabel={`${T.avatar} ${a}`} onPress={() => patch({ avatar: a })} style={[styles.avatar, a === account.avatar && styles.avatarOn]}>
-                <Text style={styles.avatarText}>{a}</Text>
+                <Text allowFontScaling={false} style={styles.avatarText}>{a}</Text>
               </Pressable>
             ))}
           </View>
@@ -138,7 +138,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
           <View style={formStyles.row}>
             {(['effects', 'music'] as const).map(key => (
               <View key={key} style={styles.sound}>
-                <Text style={formStyles.label}>{T.sound[key]}</Text>
+                <Text style={[formStyles.label, formStyles.switchLabel]}>{T.sound[key]}</Text>
                 <Switch {...switchColors} accessibilityLabel={T.sound[key]} value={sound[key]}
                   onValueChange={value => updateSoundSettings({ [key]: value })} />
               </View>
@@ -210,9 +210,9 @@ const styles = StyleSheet.create({
   rank: { color: '#d2ebdb', fontSize: 12 },
   balance: { flexDirection: 'row', gap: 4, alignItems: 'center' },
   coins: { fontWeight: '900', color: colors.highlight, fontSize: 16 },
-  sound: { flexGrow: 1, flexBasis: 120, paddingHorizontal: 10, backgroundColor: colors.soft, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  sound: { flexGrow: 1, flexBasis: 120, gap: 4, paddingHorizontal: 10, backgroundColor: colors.soft, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   section: { ...typography.section, color: colors.ink, marginTop: 4 },
-  input: { flex: 1, minWidth: 85 },
+  input: { flexGrow: 1, flexBasis: 150, minWidth: 85 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', borderTopWidth: 1, borderColor: '#dfdcd1', paddingTop: 14 },
   avatar: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.soft },
   avatarOn: { backgroundColor: colors.highlight },

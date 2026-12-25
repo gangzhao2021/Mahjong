@@ -5,7 +5,8 @@ import type { CharacterRelation, HandHistoryEntry, HandReplay, PlayerStats } fro
 import { ChevronLeft, ChevronRight, History, Pause, Play, SkipBack, SkipForward, Users } from 'lucide-react-native';
 import { LoadFeedback } from '../components/LoadFeedback';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useViewport } from '../components/useViewport';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { Melds } from '../components/TableParts';
@@ -15,7 +16,7 @@ import { api } from '../net/api';
 import { formatDateTime, getLocale, RANK_NAMES, SUIT_NAMES, T } from '../strings';
 
 export function HistoryScreen({ token, onClose }: { token: string; onClose(): void }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useViewport();
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [hands, setHands] = useState<HandHistoryEntry[] | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -128,8 +129,9 @@ function Regular({ r }: { r: CharacterRelation }) {
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const { large } = useViewport();
   return (
-    <View style={styles.stat}>
+    <View accessible style={[styles.stat, large && { flexBasis: '46%' }]}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
@@ -176,8 +178,8 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
     return out;
   }, [replay]);
   const notes = useMemo(() => reviewHand(steps, replay.mySeat), [steps, replay.mySeat]);
-  const { width, height } = useWindowDimensions();
-  const narrow = width < 580;
+  const { width, height, large } = useViewport();
+  const narrow = large || width < 580;
   const tileWidth = Math.max(16, Math.min(24, Math.floor((width - 65) / 14)));
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -221,8 +223,8 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
         <Btn icon={ChevronRight} iconOnly label={T.nextStep} disabled={index === last} onPress={() => jump(index + 1)} />
         <Btn icon={SkipForward} iconOnly label={T.lastStep} disabled={index === last} onPress={() => jump(last)} />
       </View>
-      <Text style={styles.moveText}>{action ? describe(action, name) : T.replay.start}</Text>
       <ScrollView contentContainerStyle={styles.seats}>
+        <Text accessibilityLiveRegion="polite" style={styles.moveText}>{action ? describe(action, name) : T.replay.start}</Text>
         {replay.commitment && replay.salt && verifyDeal(replay.commitment, replay.seed, replay.salt) && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
         <ReviewBar notes={notes} index={index} onJump={jump} />
         {order.map((seat) => {
@@ -320,7 +322,7 @@ const styles = StyleSheet.create({
   delta: { color: '#e0f2e9', fontWeight: '900', fontSize: 18, textAlign: 'right', fontVariant: ['tabular-nums'] },
   plus: { color: colors.highlight },
   minus: { color: '#ff8a80' },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  controls: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   stepText: { color: colors.subtle, fontVariant: ['tabular-nums'], textAlign: 'right' },
   fair: { color: '#a5d6a7', fontSize: 12, alignSelf: 'center' },
   moveText: { color: colors.highlight, fontSize: 16, fontWeight: '800', alignSelf: 'center' },

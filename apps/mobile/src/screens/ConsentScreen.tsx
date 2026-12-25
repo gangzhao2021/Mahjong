@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
+import { useViewport } from '../components/useViewport';
 import { EntryPage, EntryTitle } from '../components/EntryPage';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { formStyles } from '../components/Sheet';
@@ -67,6 +68,7 @@ const ageBox = { checked: false };
  * confirm their age (the China build is always Chinese and verifies age by real name instead).
  */
 export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): void; onOpenTutorial(): void; global: boolean }) {
+  const { large } = useViewport();
   const [declined, setDeclined] = useState(false);
   const [oldEnough, setOldEnough] = useState(ageBox.checked);
   const toggleAge = () => {
@@ -99,9 +101,9 @@ export function ConsentScreen({ onAgree, onOpenTutorial, global }: { onAgree(): 
       {declined ? (
         <Btn label={T.consent.reread} primary onPress={() => setDeclined(false)} />
       ) : (
-        <View style={styles.actions}>
+        <View style={large ? formStyles.field : styles.actions}>
           <Btn label={T.consent.decline} onPress={() => setDeclined(true)} />
-          <View style={styles.agree}>
+          <View style={!large && styles.agree}>
             <Btn label={T.consent.agree} primary disabled={global && !oldEnough} onPress={agree} />
           </View>
         </View>

@@ -42,7 +42,7 @@ export function AiPicker({ value, onChange }: { value: AiLevel | null; onChange(
 
 const styles = StyleSheet.create({
   group: { gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   title: { flexGrow: 1, color: colors.ink, fontWeight: '800' },
-  count: { width: 35, textAlign: 'center', fontVariant: ['tabular-nums'], fontSize: 19, fontWeight: '900', color: '#173e32' },
+  count: { minWidth: 35, textAlign: 'center', fontVariant: ['tabular-nums'], fontSize: 19, fontWeight: '900', color: '#173e32' },
 });

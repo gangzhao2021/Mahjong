@@ -3,9 +3,10 @@ import { colors, size, typography, screenInsets, switchColors, pressed as pressF
 import { BookOpen, ChartColumn, ChevronRight, Coins, House, LockKeyhole, Play, ScrollText, Settings, Trophy, Users } from 'lucide-react-native';
 import { AI_LEVELS, type AccountSummary, type AiLevel, type FriendRoomInfo, type GameOptions, type PrivateRules, type ServerInfo, type TableInfo } from '@mahjong/protocol';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { MuteButton } from '../components/MuteButton';
+import { useViewport } from '../components/useViewport';
 import { Felt } from '../components/Felt';
 import { Choices } from '../components/Choices';
 import { AiPicker, RoomOptions } from '../components/RoomOptions';
@@ -53,18 +54,19 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [friendOpen, setFriendOpen] = useState(false);
   const [pressedTable, setPressedTable] = useState<string | null>(null);
-  const { width, height } = useWindowDimensions();
+  const { width, height, large, short, fontScale } = useViewport();
   const online = status === 'online';
   const limit = account.playLimit;
   const blocked = limit !== null && limit.until === null;
-  const compact = width < 700 || height < 430;
+  const compact = width / fontScale < 700 || height < 430;
   // Portrait phones stack the quick start above the tables.
-  const portrait = height > width;
+  const portrait = height > width || large;
+  const single = large && width / fontScale < 390;
   // Two cards side by side on a phone leave little room for English table names.
   const narrow = portrait ? width < 460 : width < 860;
   const tiny = width < 360;
   const shortPortrait = portrait && height < 740;
-  const hideChip = getLocale() === 'en' && (portrait ? tiny : width < 620);
+  const hideChip = large || getLocale() === 'en' && (portrait ? tiny : width < 620);
 
   // Quick start goes back to the table played last, or the closest cheaper one the player can still afford.
   // It never moves anyone up to higher stakes on its own; new players start at practice.
@@ -100,7 +102,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
         ? T.noCoins
         : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
     return (
-      <View key={t.id} style={[styles.card, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || !affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
+      <View key={t.id} style={[styles.card, single && styles.singleCard, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || !affordable || blocked) && styles.disabled, pressedTable === t.id && styles.pressed]}>
         {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
         <Pressable
           accessibilityRole="button"
@@ -111,9 +113,9 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           onPressOut={() => setPressedTable(null)}
           style={styles.cardTap}
         />
-        {t.id === quick.id && (
+        {t.id === quick.id && !large && (
           <View pointerEvents="none" style={styles.badgeWrap}>
-            <Text style={[styles.badge, { backgroundColor: tier.fill, color: tier.ink }]} numberOfLines={1}>
+            <Text style={[styles.badge, { backgroundColor: tier.fill, color: tier.ink }]} numberOfLines={large ? undefined : 1}>
               {T.recommended}
             </Text>
           </View>
@@ -126,13 +128,14 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
             { width: chipSize, height: chipSize, borderRadius: chipSize / 2, backgroundColor: tier.fill, borderColor: tier.rim },
           ]}
         >
-          <Text style={[styles.stakeLabel, { color: tier.ink, fontSize: Math.round(chipSize * 0.32) }]} numberOfLines={1}>
+          <Text style={[styles.stakeLabel, { color: tier.ink, fontSize: Math.round(chipSize * 0.32) }]} numberOfLines={large ? undefined : 1}>
             {t.multiplier === 0 ? tableName(t).slice(0, 1) : t.baseScore}
           </Text>
         </View>}
         <View pointerEvents="box-none" style={styles.cardBody}>
           <View pointerEvents="none" style={styles.cardLines}>
-            <Text style={[styles.cardName, narrow && styles.cardNameNarrow]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {t.id === quick.id && large && <Text style={styles.short}>{T.recommended}</Text>}
+            <Text style={[styles.cardName, narrow && styles.cardNameNarrow]} numberOfLines={large ? undefined : 2} adjustsFontSizeToFit minimumFontScale={0.8}>
               {tableName(t)}
             </Text>
             {affordable && t.multiplier !== 0 ? (
@@ -148,14 +151,14 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
               </View>
             )}
             {t.multiplier !== 0 && (
-              <Text style={styles.cardAi} numberOfLines={2}>
+              <Text style={styles.cardAi} numberOfLines={large ? undefined : 2}>
                 {T.aiMix[aiMixKind(t.aiSkill)]}
               </Text>
             )}
           </View>
           {t.multiplier === 0 && (
             <Pressable accessibilityRole="button" onPress={cycleAiLevel} hitSlop={6}>
-              <Text style={styles.cardAiPick} numberOfLines={2}>
+              <Text style={styles.cardAiPick} numberOfLines={large ? undefined : 2}>
                 {T.aiPick(practiceAiLevel ? T.aiLevels[practiceAiLevel] : T.aiMixed)}
               </Text>
             </Pressable>
@@ -170,11 +173,11 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
     {/* Left: the game's face and the one-tap way in */}
     <View style={[styles.hero, compact && !portrait && styles.heroCompact, !portrait && height < 480 && styles.heroShort, portrait && styles.heroPortrait]}>
       <View style={[styles.brandBlock, shortPortrait && styles.brandInline]}>
-        {(!compact || portrait) && !(remindBind && height < 480) && (
+        {!large && (!compact || portrait) && !(remindBind && height < 480) && (
           <TileFan width={shortPortrait ? 32 : portrait ? Math.min(72, Math.round(width * 0.12)) : fanTile} />
         )}
         <View style={styles.brandBlock}>
-          <Text style={styles.brand}>{T.brand}</Text>
+          <Text maxFontSizeMultiplier={1.4} style={styles.brand}>{T.brand}</Text>
           <Text style={[styles.brandSub, getLocale() === 'en' && { letterSpacing: 0.5 }]}>{T.brandSub}</Text>
         </View>
       </View>
@@ -210,23 +213,23 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
       <View style={styles.grid}>
         {/* Explicit pairs keep native layout from collapsing all cards into one row after a resize. */}
         {info.tables.map((table, i) => i % 2 === 0 && (
-          <View key={table.id} style={styles.tableRow}>
+          <View key={table.id} style={single ? styles.grid : styles.tableRow}>
             {renderTable(table)}
             {info.tables[i + 1] && renderTable(info.tables[i + 1])}
           </View>
         ))}
       </View>
       {/* Two ways to set up a table yourself: alone with AI, or with friends */}
-      <View style={styles.roomRow}>
+      <View style={single ? styles.grid : styles.roomRow}>
         <Pressable
           accessibilityRole="button"
           disabled={!online || blocked}
           onPress={() => setPrivateOpen(true)}
-          style={({ pressed }) => [styles.private, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.private, single && styles.singleCard, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
             <View style={styles.inline}><House size={16} color={colors.highlight} /><Text style={styles.privateName}>{T.privateRoom}</Text></View>
-            <Text style={styles.privateInfo} numberOfLines={3}>
+            <Text style={styles.privateInfo} numberOfLines={large ? undefined : 3}>
               {T.privateRoomHint}
             </Text>
           </View>
@@ -236,11 +239,11 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           accessibilityRole="button"
           disabled={!online || blocked}
           onPress={() => setFriendOpen(true)}
-          style={({ pressed }) => [styles.private, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.private, single && styles.singleCard, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
             <View style={styles.inline}><Users size={16} color={colors.highlight} /><Text style={styles.privateName}>{T.friend.entry}</Text></View>
-            <Text style={styles.privateInfo} numberOfLines={3}>
+            <Text style={styles.privateInfo} numberOfLines={large ? undefined : 3}>
               {T.friend.hint}
             </Text>
           </View>
@@ -251,18 +254,18 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
     </>
   );
 
-  return (
-    <Felt style={screenInsets(width, height)}>
-      <View style={[styles.top, styles.capped]}>
-        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }]} onPress={() => onOpenAccount('profile')} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
-          {!tiny && <Text style={styles.avatar}>{account.avatar}</Text>}
+  const header = (
+    <>
+      <View style={[styles.top, styles.capped, large && styles.stacked]}>
+        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }, large && styles.wideProfile]} onPress={() => onOpenAccount('profile')} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
+          {!tiny && <Text allowFontScaling={false} style={styles.avatar}>{account.avatar}</Text>}
           <View style={{ flexShrink: 1 }}>
-            <Text style={styles.nickname} numberOfLines={1}>{account.nickname}</Text>
+            <Text style={styles.nickname} numberOfLines={large ? undefined : 1}>{account.nickname}</Text>
             <View style={styles.inline}>
               <Coins size={13} color="#ffda75" />
-              <Text style={styles.coins} numberOfLines={1}>{account.balance.toLocaleString()}</Text>
+              <Text style={styles.coins} numberOfLines={large ? undefined : 1}>{account.balance.toLocaleString()}</Text>
             </View>
-            <Text style={styles.rank} numberOfLines={1}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
+            <Text style={styles.rank} numberOfLines={large ? undefined : 1}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
           </View>
           {width >= 375 && <ChevronRight size={14} color="#bdd8c8" />}
         </Pressable>
@@ -288,10 +291,20 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
         </Text>
       )}
 
-      {/* Portrait phones scroll: the quick start sits above the tables. Short landscape screens scroll when a notice takes up room. */}
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.capped, portrait ? styles.bodyPortrait : styles.body]}>
-        {body}
-      </ScrollView>
+    </>
+  );
+  const scrollHeader = large || short || (remindBind && height < 480);
+  const covered = !!friendRoom || friendOpen || settingsOpen || privateOpen || achievementsOpen;
+  return (
+    <Felt>
+      <View style={[styles.scroll, screenInsets(width, height)]} accessibilityElementsHidden={covered}
+        importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+        {!scrollHeader && header}
+        <ScrollView style={styles.scroll} contentContainerStyle={[styles.capped, styles.scrollBody]}>
+          {scrollHeader && header}
+          <View style={portrait ? styles.bodyPortrait : styles.body}>{body}</View>
+        </ScrollView>
+      </View>
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {friendRoom ? (
@@ -398,7 +411,7 @@ function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerIn
 function RuleSwitch({ label, value, onChange }: { label: string; value: boolean; onChange(): void }) {
   return (
     <View style={formStyles.switchRow}>
-      <Pressable accessible={false} onPress={onChange} style={styles.ruleLabel}>
+      <Pressable accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onPress={onChange} style={styles.ruleLabel}>
         <Text style={formStyles.label}>{label}</Text>
       </Pressable>
       <Switch {...switchColors} accessibilityLabel={label} value={value} onValueChange={onChange} />
@@ -407,6 +420,8 @@ function RuleSwitch({ label, value, onChange }: { label: string; value: boolean;
 }
 
 const styles = StyleSheet.create({
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  wideProfile: { maxWidth: '100%', flexGrow: 0 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   topButtons: { flexDirection: 'row', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' },
@@ -445,6 +460,7 @@ const styles = StyleSheet.create({
   // A short landscape screen scrolls when the table cards run tall: centring would push Quick start below the fold.
   heroShort: { justifyContent: 'flex-start' },
   scroll: { flex: 1 },
+  scrollBody: { flexGrow: 1, gap: 10 },
   bodyPortrait: { flexDirection: 'column', gap: 16, paddingBottom: 16 },
   heroPortrait: { width: '100%', paddingTop: 4 },
   tablesPortrait: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', justifyContent: 'flex-start' },
@@ -476,16 +492,17 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   quickDisabled: { backgroundColor: colors.disabled, borderBottomColor: '#a8b9ad' },
-  quickText: { ...typography.title, color: colors.ink },
+  quickText: { flexShrink: 1, textAlign: 'center', ...typography.title, color: colors.ink },
   quickSub: { color: colors.body, fontSize: 12, fontWeight: '700', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 },
   chip: { flexDirection: 'row', gap: 5, alignItems: 'center', minHeight: 38, backgroundColor: 'rgba(0,0,0,0.28)', borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10 },
   chipHot: { backgroundColor: '#fff0c7' },
-  chipText: { color: colors.subtle, fontSize: 12, fontWeight: '700' },
+  chipText: { flexShrink: 1, textAlign: 'center', color: colors.subtle, fontSize: 12, fontWeight: '700' },
   chipHotText: { color: '#5d4100' },
   tablesArea: { flex: 1, gap: 8, minHeight: 0, justifyContent: 'center' },
   heading: { color: colors.subtle, fontSize: 14, fontWeight: '800' },
   grid: { gap: 10 },
+  singleCard: { flex: 0, flexBasis: 'auto' },
   tableRow: { flexDirection: 'row', gap: 10 },
   card: {
     flex: 1,

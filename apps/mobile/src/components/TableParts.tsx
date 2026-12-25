@@ -83,53 +83,53 @@ export function SeatCard({ info, score, voidSuit, dealer, active, win, winCount 
   const won = win !== null;
   if (compact) {
     return (
-      <View style={[styles.card, styles.cardCompact, active && styles.cardActive, won && styles.cardWon]}>
-        <Text style={styles.avatarCompact}>{info.avatar}</Text>
-        <Text style={[styles.name, styles.nameCompact]} numberOfLines={1}>
+      <View accessible style={[styles.card, styles.cardCompact, active && styles.cardActive, won && styles.cardWon]}>
+        <Text allowFontScaling={false} style={styles.avatarCompact}>{info.avatar}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.name, styles.nameCompact]} numberOfLines={1}>
           {info.name}
         </Text>
         <View style={styles.badgesCompact}>
-          {info.skill && <Text style={[styles.badge, skillStyle(info.skill)]}>{T.aiLevels[info.skill]}</Text>}
-          {dealer && <Text style={[styles.badge, styles.dealerBadge]}>{T.dealer}</Text>}
+          {info.skill && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, skillStyle(info.skill)]}>{T.aiLevels[info.skill]}</Text>}
+          {dealer && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.dealerBadge]}>{T.dealer}</Text>}
           {voidSuit !== null && !won && (
-            <Text style={[styles.badge, styles.voidBadge]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.voidBadge]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {T.voidSuit(SUIT_NAMES[voidSuit])}
             </Text>
           )}
         </View>
-        <Text style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>{score > 0 ? `+${score}` : score}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>{score > 0 ? `+${score}` : score}</Text>
         {won ? (
-          <Text style={styles.winText}>{winCount > 1 ? T.winTimes(winCount) : win.selfDraw ? T.zimo : T.hu}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={styles.winText}>{winCount > 1 ? T.winTimes(winCount) : win.selfDraw ? T.zimo : T.hu}</Text>
         ) : (
-          <Text style={styles.score}>{T.tilesInHand(handCount)}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={styles.score}>{T.tilesInHand(handCount)}</Text>
         )}
       </View>
     );
   }
   return (
-    <View style={[styles.card, active && styles.cardActive, won && styles.cardWon]}>
-      <Text style={styles.avatar}>{info.avatar}</Text>
+    <View accessible style={[styles.card, active && styles.cardActive, won && styles.cardWon]}>
+      <Text allowFontScaling={false} style={styles.avatar}>{info.avatar}</Text>
       <View style={styles.cardText}>
         <View style={styles.nameRow}>
-          <Text style={styles.name} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={1.3} style={styles.name} numberOfLines={1}>
             {info.name}
           </Text>
-          {!info.isHuman && <Text style={[styles.badge, styles.aiBadge]}>{T.aiBadge}</Text>}
-          {info.skill && <Text style={[styles.badge, skillStyle(info.skill)]}>{T.aiLevels[info.skill]}</Text>}
-          {dealer && <Text style={[styles.badge, styles.dealerBadge]}>{T.dealer}</Text>}
+          {!info.isHuman && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.aiBadge]}>{T.aiBadge}</Text>}
+          {info.skill && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, skillStyle(info.skill)]}>{T.aiLevels[info.skill]}</Text>}
+          {dealer && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.dealerBadge]}>{T.dealer}</Text>}
           {/* After a win the win line below says it all; the void suit no longer matters */}
-          {voidSuit !== null && !won && <Text style={[styles.badge, styles.voidBadge]}>{T.voidSuit(SUIT_NAMES[voidSuit])}</Text>}
+          {voidSuit !== null && !won && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.voidBadge]}>{T.voidSuit(SUIT_NAMES[voidSuit])}</Text>}
         </View>
-        <Text style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>
           {score > 0 ? `+${score}` : score}
           {!info.isHuman && !won ? `  · ${T.tilesInHand(handCount)}` : ''}
-          {info.personality && !won ? <Text style={styles.personality}>{`  ${info.personality}`}</Text> : null}
+          {info.personality && !won ? <Text maxFontSizeMultiplier={1.3} style={styles.personality}>{`  ${info.personality}`}</Text> : null}
         </Text>
         {win && (
           <View style={styles.winRow}>
-            <Text style={styles.winText}>{winCount > 1 ? T.winTimes(winCount) : win.selfDraw ? T.zimo : T.hu}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.winText}>{winCount > 1 ? T.winTimes(winCount) : win.selfDraw ? T.zimo : T.hu}</Text>
             <Tile tile={win.tile} width={16} highlighted />
-            <Text style={styles.winText}>{T.fan(win.fan)}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={styles.winText}>{T.fan(win.fan)}</Text>
           </View>
         )}
       </View>
@@ -181,8 +181,8 @@ const styles = StyleSheet.create({
   },
   wind: { position: 'absolute', color: '#c3dbcc', fontSize: 13, fontWeight: '900' },
   windActive: { color: colors.gold, textShadowColor: '#ffb300', textShadowRadius: 8 },
-  compassWall: { color: '#fff2cd', fontSize: 13, fontWeight: '700' },
-  compassTimer: { color: '#fff', fontSize: 28, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  compassWall: { maxWidth: 68, color: '#fff2cd', fontSize: 13, fontWeight: '700' },
+  compassTimer: { maxWidth: 68, color: '#fff', fontSize: 28, fontWeight: '900', fontVariant: ['tabular-nums'] },
   compassTimerLow: { color: '#ffab91' },
   melds: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   meld: { flexDirection: 'row' },
@@ -243,14 +243,15 @@ export function Compass({ winds, active, wallCount, timer }: { winds: string[]; 
   // winds[i] / active use sides: 0 = me (bottom), 1 = right, 2 = top, 3 = left.
   const edge = (side: number) => [styles.wind, WIND_POSITION[side], active === side && styles.windActive];
   return (
-    <View style={styles.compass}>
+    <View style={styles.compass} accessible
+      accessibilityLabel={[wallCount, active !== null && T.activeWind(winds[active]), timer !== null && T.timeLeft(timer)].filter(Boolean).join(', ')}>
       {[0, 1, 2, 3].map((side) => (
-        <Text key={side} style={edge(side)}>
+        <Text key={side} maxFontSizeMultiplier={1.2} style={edge(side)}>
           {winds[side]}
         </Text>
       ))}
-      <Text style={styles.compassWall}>{wallCount}</Text>
-      {timer !== null && <Text style={[styles.compassTimer, timer <= 5 && styles.compassTimerLow]}>{timer}</Text>}
+      <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit style={styles.compassWall}>{wallCount}</Text>
+      {timer !== null && <Text maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit style={[styles.compassTimer, timer <= 5 && styles.compassTimerLow]}>{timer}</Text>}
     </View>
   );
 }
