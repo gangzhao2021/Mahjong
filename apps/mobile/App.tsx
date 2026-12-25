@@ -1,7 +1,7 @@
 import type { AccountSummary, GameOptions, ServerInfo } from '@mahjong/protocol';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn } from './src/components/ActionBar';
 import { Felt } from './src/components/Felt';
@@ -63,6 +63,7 @@ function Main() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [tutorialDone, setTutorialDone] = useState(-1);
+  const [configFailed, setConfigFailed] = useState(false);
   const [consented, setConsented] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     void loadConsent().then(setConsented);
@@ -93,7 +94,9 @@ function Main() {
       api.config().then(
         (c) => live && setInfo(c),
         () => {
-          if (live) retry = setTimeout(load, 3000);
+          if (!live) return;
+          setConfigFailed(true);
+          retry = setTimeout(load, 3000);
         },
       );
     void load();
@@ -180,8 +183,10 @@ function Main() {
     screen = (
       <Felt style={styles.splash}>
         <TileFan width={48} />
-        <Text style={styles.splashTitle}>{T.appTitle}</Text>
-        <Text style={styles.splashText}>{T.connecting}</Text>
+        <Text style={styles.splashTitle}>{T.brand}</Text>
+        <ActivityIndicator color="#ffe082" />
+        <Text accessibilityLiveRegion="polite" style={styles.splashText}>{!info && configFailed ? T.offline : T.connecting}</Text>
+        {consented && !info && configFailed && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
       </Felt>
     );
   } else if (!token) {
