@@ -58,7 +58,7 @@ function Main() {
   const insets = useSafeAreaInsets();
   const [info, setInfo] = useState<ServerInfo | null>(null);
   const [token, setToken] = useState<string | null | undefined>(undefined);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState<false | 'profile' | 'signInMethods'>(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
@@ -203,7 +203,7 @@ function Main() {
         status={game.status}
         onAccount={setAccount}
         onStart={start}
-        onOpenAccount={() => setAccountOpen(true)}
+        onOpenAccount={setAccountOpen}
         onOpenTutorial={() => setTutorialOpen(true)}
         onOpenHistory={() => setHistoryOpen(true)}
         onOpenRules={() => setRulesOpen(true)}
@@ -221,6 +221,7 @@ function Main() {
       {screen}
       {info && token && game.account && accountOpen && !game.table && (
         <AccountScreen
+          initialTab={accountOpen}
           info={info}
           token={token}
           account={game.account}

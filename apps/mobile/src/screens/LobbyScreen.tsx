@@ -22,7 +22,7 @@ interface Props {
   status: ConnectionStatus;
   onAccount(account: AccountSummary): void;
   onStart(options: GameOptions): void;
-  onOpenAccount(): void;
+  onOpenAccount(tab: 'profile' | 'signInMethods'): void;
   onOpenTutorial(): void;
   onOpenHistory(): void;
   onOpenRules(): void;
@@ -243,7 +243,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
   return (
     <Felt style={styles.root}>
       <View style={[styles.top, styles.capped]}>
-        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }]} onPress={onOpenAccount} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
+        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }]} onPress={() => onOpenAccount('profile')} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
           {!tiny && <Text style={styles.avatar}>{account.avatar}</Text>}
           <View style={{ flexShrink: 1 }}>
             <Text style={styles.nickname} numberOfLines={1}>{account.nickname}</Text>
@@ -266,7 +266,7 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
       {remindBind && (
         <View style={[styles.bind, styles.capped]}>
           <Text style={styles.bindText}>🔐 {T.bindReminder.text}</Text>
-          <Btn label={T.bindReminder.bind} primary onPress={onOpenAccount} />
+          <Btn label={T.bindReminder.bind} primary onPress={() => onOpenAccount('signInMethods')} />
           <Btn label={T.bindReminder.later} onPress={() => updateSettings({ bindReminderSnoozedUntil: Date.now() + 7 * 24 * 3600_000 })} />
         </View>
       )}

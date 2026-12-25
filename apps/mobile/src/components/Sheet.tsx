@@ -41,7 +41,7 @@ export const formStyles = StyleSheet.create({
   /** A switch with its label: long labels wrap beside the switch instead of dropping under it. */
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   switchLabel: { flexShrink: 1 },
-  hint: { color: '#78909c', fontSize: 12 },
+  hint: { color: '#56676e', fontSize: 12 },
   error: { color: '#c62828', fontSize: 13 },
 });
 
@@ -54,6 +54,6 @@ const styles = StyleSheet.create({
   },
   panel: { backgroundColor: '#fdfaf2', borderRadius: 16, width: '100%', maxHeight: '100%', padding: 14 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  title: { fontSize: 17, fontWeight: '800', color: '#3e2723' },
+  title: { flex: 1, marginRight: 8, fontSize: 19, fontWeight: '800', color: '#3e2723' },
   body: { gap: 10, paddingBottom: 4 },
 });
