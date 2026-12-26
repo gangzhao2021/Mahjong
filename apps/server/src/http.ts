@@ -15,7 +15,7 @@ import { BANTER_LEVELS } from '@mahjong/dialogue';
 import type { CharacterRelation, LoginMethod } from '@mahjong/protocol';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { createHmac } from 'node:crypto';
-import { AccountSuspendedError, PLAYER_AVATARS, type PlayerRow, type Provider } from './accounts/accounts';
+import { AccountSuspendedError, PLAYER_AVATARS, type PlayerRow, type VerifiedIdentity } from './accounts/accounts';
 import { exchangeWechatCode, LoginError, verifyAppleIdToken, verifyGoogleIdToken } from './accounts/providers';
 import { ageOn, hashIdNumber, parseIdNumber } from './china/compliance';
 import { AlreadyClaimedError } from './economy/rewards';
@@ -27,14 +27,14 @@ import { accountSummary, guardianRequired, loginMethods, serverInfo, type Servic
 export interface IdentityVerifiers {
   apple(identityToken: unknown): Promise<string>;
   google(idToken: unknown): Promise<string>;
-  wechat(code: unknown): Promise<string>;
+  wechat(code: unknown): ReturnType<typeof exchangeWechatCode>;
 }
 
 export function defaultVerifiers(s: Services): IdentityVerifiers {
   return {
     apple: async (t) => (await verifyAppleIdToken(t, s.auth.appleClientIds)).subject,
     google: async (t) => (await verifyGoogleIdToken(t, s.auth.googleClientIds)).subject,
-    wechat: async (c) => (await exchangeWechatCode(c, s.auth.wechat)).subject,
+    wechat: (c) => exchangeWechatCode(c, s.auth.wechat),
   };
 }
 
@@ -74,6 +74,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof HttpError) return reply.status(error.status).send({ error: error.code, ...error.extra });
     if (error instanceof LoginError) {
+      if (error.code === 'identityInUse') return reply.status(409).send({ error: error.code });
       const status = error.code === 'notConfigured' || error.code === 'providerError' ? 503 : error.code === 'rateLimited' ? 429 : 400;
       return reply.status(status).send({ error: error.code, retryAfterMs: error.retryAfterMs });
     }
@@ -95,7 +96,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
   };
 
   /** Turns login credentials into a verified (provider, subject). */
-  const resolveIdentity = async (method: unknown, b: Body): Promise<{ provider: Provider; subject: string; secret: string | null }> => {
+  const resolveIdentity = async (method: unknown, b: Body): Promise<VerifiedIdentity> => {
     if (!loginMethods(s.region).includes(method as LoginMethod)) throw new HttpError(400, 'methodUnavailable');
     switch (method as LoginMethod) {
       case 'guest': {
@@ -112,7 +113,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
       case 'google':
         return { provider: 'google', subject: await verifiers.google(b.idToken), secret: null };
       case 'wechat':
-        return { provider: 'wechat', subject: await verifiers.wechat(b.code), secret: null };
+        return { provider: 'wechat', ...await verifiers.wechat(b.code) };
       case 'phone': {
         const phone = await s.sms.verify(b.phone, b.code);
         // Store a keyed hash, not the phone number itself.
@@ -190,7 +191,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     if (authAttempts.size > 50_000) authAttempts.clear(); // bound memory under a flood
     const identity = await resolveIdentity(method, body(req));
     const english = s.region === 'global' && (body(req) as { locale?: string }).locale === 'en';
-    const { player, token } = await s.accounts.login(identity.provider, identity.subject, identity.secret, english);
+    const { player, token } = await s.accounts.login(identity, english);
     await s.db.query('INSERT INTO login_events (player_id, method, ip) VALUES ($1, $2, $3)', [player.id, method, req.ip]);
     return respond(player, token);
   });
@@ -237,7 +238,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     const { method } = req.params as { method: string };
     if (method === 'guest') throw new HttpError(400, 'methodUnavailable');
     const identity = await resolveIdentity(method, body(req));
-    const result = await s.accounts.link(player.id, identity.provider, identity.subject, identity.secret);
+    const result = await s.accounts.link(player.id, identity);
     if (result.status === 'providerInUse') throw new HttpError(409, 'providerInUse');
     if (result.status === 'conflict') throw new HttpError(409, 'identityInUse');
     const response = await respond((await s.accounts.get(player.id))!);

@@ -2,7 +2,7 @@ import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { exchangeWechatCode, LoginError, verifyAppleIdToken, type SmsSender } from '../src/accounts/providers';
 import { SessionTokens } from '../src/accounts/tokens';
-import { api, guestLogin, startServer } from './helpers';
+import { api, FAKE_VERIFIERS, guestLogin, startServer } from './helpers';
 
 class CapturingSms implements SmsSender {
   readonly sent: { phone: string; code: string }[] = [];
@@ -159,6 +159,70 @@ it('keeps WeChat and phone bindings intact across retries and conflicts', async 
   expect((await api(server, 'GET', '/ledger', undefined, first)).body.entries).toHaveLength(1);
 });
 
+describe('WeChat identity continuity', () => {
+  const start = () => startServer(undefined, {
+    region: 'china',
+    verifiers: {
+      ...FAKE_VERIFIERS,
+      wechat: async (code) => {
+        const [openId, unionId] = String(code).split('/');
+        return { openId, subject: unionId ?? openId };
+      },
+    },
+  });
+
+  it('learns a verified pair on an existing guest binding and keeps one player and wallet', async () => {
+    const server = await start();
+    const token = await guestLogin(server, 'legacy-wechat-guest');
+    const link = (code: string) => api(server, 'POST', '/account/link/wechat', { code }, token);
+    const original = (await link('open')).body.account;
+    // This is how an openid-only record looked before the migration.
+    await server.services.db.query("UPDATE identities SET wechat_openid = NULL WHERE provider = 'wechat'");
+    expect((await link('open/union')).body.account).toEqual(original);
+    for (const code of ['open', 'open/union']) {
+      const response = await api(server, 'POST', '/auth/wechat', { code, openId: 'ignored', unionId: 'ignored' });
+      expect(response.body.account).toEqual(original);
+    }
+    const second = await guestLogin(server, 'another-wechat-guest');
+    expect(await api(server, 'POST', '/account/link/wechat', { code: 'open' }, second)).toMatchObject({
+      status: 409, body: { error: 'identityInUse' },
+    });
+    expect((await api(server, 'GET', '/ledger', undefined, token)).body.entries).toHaveLength(1);
+    expect(await server.services.db.query("SELECT subject, wechat_openid FROM identities WHERE provider = 'wechat'"))
+      .toEqual([{ subject: 'union', wechat_openid: 'open' }]);
+  });
+
+  it('serializes first use with and without unionid and never replaces an established pair', async () => {
+    const server = await start();
+    const login = (code: string) => api(server, 'POST', '/auth/wechat', { code });
+    const [a, b] = await Promise.all([login('open/union'), login('open')]);
+    expect(a.status).toBe(200);
+    expect(b.body.account).toEqual(a.body.account);
+    for (const code of ['open/another-union', 'another-open/union']) {
+      expect(await login(code)).toMatchObject({ status: 409, body: { error: 'identityInUse' } });
+    }
+    expect((await login('open')).body.account).toEqual(a.body.account);
+    expect(await server.services.db.query('SELECT player_id FROM wallets')).toEqual([{ player_id: a.body.account.playerId }]);
+  });
+
+  it('rejects an ambiguous legacy pair without moving either identity or creating another wallet', async () => {
+    const server = await start();
+    const login = (code: string) => api(server, 'POST', '/auth/wechat', { code });
+    const a = await login('open');
+    const b = await login('other/union');
+    const db = server.services.db;
+    await db.query("UPDATE identities SET wechat_openid = NULL WHERE provider = 'wechat'");
+    const read = () => db.query("SELECT * FROM identities WHERE provider = 'wechat' ORDER BY subject");
+    const before = await read();
+    expect(await login('open/union')).toMatchObject({ status: 409, body: { error: 'identityInUse' } });
+    expect((await api(server, 'POST', '/account/link/wechat', { code: 'open/union' }, a.body.token)).status).toBe(409);
+    expect(await read()).toEqual(before);
+    expect(await db.query('SELECT player_id FROM wallets')).toHaveLength(2);
+    expect((await login('other/union')).body.account).toEqual(b.body.account);
+    expect((await login('other')).body.account).toEqual(b.body.account);
+  });
+});
+
 describe('profile', () => {
   it('validates and moderates nicknames and avatars', async () => {
     const server = await startServer();
@@ -222,10 +286,10 @@ describe('identity token verification', () => {
   it('exchanges a WeChat code, preferring the unionid', async () => {
     const reply = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
     const config = { appId: 'wx1', secret: 's' };
-    expect(await exchangeWechatCode('c', config, reply({ openid: 'o1', unionid: 'u1' }))).toEqual({ subject: 'u1' });
+    expect(await exchangeWechatCode('c', config, reply({ openid: 'o1', unionid: 'u1' }))).toEqual({ subject: 'u1', openId: 'o1' });
     await expect(exchangeWechatCode('c', config, reply({ errcode: -1 }))).rejects.toMatchObject({ code: 'providerError' });
     await expect(exchangeWechatCode('c', config, reply({ errcode: 40163 }))).rejects.toMatchObject({ code: 'invalidCode' });
-    expect(await exchangeWechatCode('c', config, reply({ openid: 'o1' }))).toEqual({ subject: 'o1' });
+    expect(await exchangeWechatCode('c', config, reply({ openid: 'o1' }))).toEqual({ subject: 'o1', openId: 'o1' });
     await expect(exchangeWechatCode('c', config, reply({ errcode: 40029, errmsg: 'invalid code' }))).rejects.toMatchObject({ code: 'invalidCode' });
   });
 

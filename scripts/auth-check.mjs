@@ -23,7 +23,11 @@ export function checkAuth(mobile, server) {
   };
   const ids = (key) => (server[key] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if ((server.REGION || 'global') !== (china ? 'china' : 'global')) errors.add('REGION must match EXPO_PUBLIC_REGION');
-  requireKeys(server, 'SESSION_SECRET', 'ID_HASH_SECRET', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY');
+  // Match the server's production checks before testing account recovery.
+  for (const key of ['SESSION_SECRET', 'ID_HASH_SECRET']) {
+    if ((server[key]?.trim().length ?? 0) < 32) errors.add(key + ' must be at least 32 characters');
+  }
+  requireKeys(server, 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY');
   // AppleTokens uses the first audience to exchange and revoke the native code.
   if (ids('APPLE_CLIENT_IDS')[0] !== appId) errors.add('APPLE_CLIENT_IDS must start with the app bundle ID');
   if (china) {
