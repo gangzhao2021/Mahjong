@@ -9,8 +9,9 @@ import type { Db } from '../db/db';
 export class LoginError extends Error {
   constructor(
     /** guestLinked: this device's guest account now has a real sign-in, which it must use instead. */
-    readonly code: 'invalidToken' | 'notConfigured' | 'invalidCode' | 'tooManyAttempts' | 'rateLimited' | 'invalidPhone' | 'providerError' | 'guestLinked',
+    readonly code: 'invalidToken' | 'notConfigured' | 'invalidCode' | 'codeExpired' | 'tooManyAttempts' | 'rateLimited' | 'invalidPhone' | 'providerError' | 'guestLinked',
     message?: string,
+    readonly retryAfterMs?: number,
   ) {
     super(message ?? code);
   }
@@ -80,6 +81,7 @@ export class AppleTokens {
   /** Exchanges the sign-in authorization code for a refresh token (stored for later revocation). */
   async exchange(authorizationCode: string): Promise<string | null> {
     const res = await this.fetchImpl('https://appleid.apple.com/auth/token', {
+      signal: AbortSignal.timeout(6000),
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -122,11 +124,18 @@ export async function exchangeWechatCode(
   if (typeof code !== 'string' || !code) throw new LoginError('invalidCode');
   const url = new URL('https://api.weixin.qq.com/sns/oauth2/access_token');
   url.search = new URLSearchParams({ appid: config.appId, secret: config.secret, code, grant_type: 'authorization_code' }).toString();
-  const res = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
-  const body = (await res.json()) as { openid?: string; unionid?: string; errcode?: number; errmsg?: string };
-  if (body.errcode || !body.openid) throw new LoginError('invalidCode', `WeChat: ${body.errmsg ?? 'no openid'}`);
+  let body: { openid?: string; unionid?: string; errcode?: number };
+  try {
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new LoginError('providerError');
+    body = await res.json() as typeof body;
+  } catch {
+    throw new LoginError('providerError');
+  }
+  if (body?.errcode === 40029 || body?.errcode === 40163) throw new LoginError('invalidCode');
+  if (body?.errcode || typeof body?.openid !== 'string' || !body.openid) throw new LoginError('providerError');
   // unionid is stable across the publisher's apps; fall back to openid.
-  return { subject: body.unionid ?? body.openid };
+  return { subject: typeof body.unionid === 'string' && body.unionid ? body.unionid : body.openid };
 }
 
 // ---------------------------------------------------------------------------
@@ -163,35 +172,50 @@ export class SmsCodes {
     private readonly now: () => number = Date.now,
   ) {}
 
-  async send(rawPhone: unknown): Promise<void> {
+  async send(rawPhone: unknown): Promise<{ retryAfterMs: number; expiresInMs: number }> {
     const phone = normalizeChinaMobile(rawPhone);
-    const rows = await this.db.query<{ sent_at: Date | string }>('SELECT sent_at FROM sms_codes WHERE phone = $1', [phone]);
-    if (rows.length && this.now() - new Date(rows[0].sent_at).getTime() < RESEND_MS) throw new LoginError('rateLimited');
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const now = new Date(this.now());
-    await this.db.query(
-      `INSERT INTO sms_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES ($1, $2, $3, 0, $4)
-       ON CONFLICT (phone) DO UPDATE SET code_hash = $2, expires_at = $3, attempts = 0, sent_at = $4`,
-      [phone, hashCode(phone, code), new Date(this.now() + CODE_TTL_MS), now],
-    );
-    await this.sender.send(phone, code);
+    return this.db.tx(async (q) => {
+      // Lock even on first use. A provider failure rolls back the replacement code and cooldown.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', [phone]);
+      const [row] = await q.query<{ sent_at: Date }>('SELECT sent_at FROM sms_codes WHERE phone = $1 FOR UPDATE', [phone]);
+      const now = this.now();
+      const wait = row ? new Date(row.sent_at).getTime() + RESEND_MS - now : 0;
+      if (wait > 0) throw new LoginError('rateLimited', undefined, wait);
+      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      await q.query(
+        `INSERT INTO sms_codes (phone, code_hash, expires_at, attempts, sent_at) VALUES ($1, $2, $3, 0, $4)
+         ON CONFLICT (phone) DO UPDATE SET code_hash = $2, expires_at = $3, attempts = 0, sent_at = $4`,
+        [phone, hashCode(phone, code), new Date(now + CODE_TTL_MS), new Date(now)],
+      );
+      try {
+        await this.sender.send(phone, code);
+      } catch {
+        throw new LoginError('providerError');
+      }
+      const elapsed = this.now() - now;
+      return { retryAfterMs: Math.max(0, RESEND_MS - elapsed), expiresInMs: Math.max(0, CODE_TTL_MS - elapsed) };
+    });
   }
 
-  /** Returns the normalized phone number if the code is right; codes are single-use. */
   async verify(rawPhone: unknown, code: unknown): Promise<string> {
     const phone = normalizeChinaMobile(rawPhone);
-    const rows = await this.db.query<{ code_hash: string; expires_at: Date | string; attempts: number }>(
-      'SELECT code_hash, expires_at, attempts FROM sms_codes WHERE phone = $1',
-      [phone],
-    );
-    const row = rows[0];
-    if (!row || new Date(row.expires_at).getTime() < this.now()) throw new LoginError('invalidCode');
-    if (row.attempts >= MAX_ATTEMPTS) throw new LoginError('tooManyAttempts');
-    if (typeof code !== 'string' || hashCode(phone, code) !== row.code_hash) {
-      await this.db.query('UPDATE sms_codes SET attempts = attempts + 1 WHERE phone = $1', [phone]);
-      throw new LoginError('invalidCode');
-    }
-    await this.db.query('DELETE FROM sms_codes WHERE phone = $1', [phone]);
+    // Return failures from the transaction so incorrect attempts are committed.
+    const error = await this.db.tx(async (q) => {
+      const [row] = await q.query<{ code_hash: string; expires_at: Date; attempts: number }>(
+        'SELECT code_hash, expires_at, attempts FROM sms_codes WHERE phone = $1 FOR UPDATE', [phone],
+      );
+      if (!row || !row.code_hash) return 'invalidCode';
+      if (new Date(row.expires_at).getTime() <= this.now()) return 'codeExpired';
+      if (row.attempts >= MAX_ATTEMPTS) return 'tooManyAttempts';
+      if (typeof code !== 'string' || hashCode(phone, code) !== row.code_hash) {
+        await q.query('UPDATE sms_codes SET attempts = attempts + 1 WHERE phone = $1', [phone]);
+        return row.attempts + 1 >= MAX_ATTEMPTS ? 'tooManyAttempts' : 'invalidCode';
+      }
+      // Consume once but keep the resend deadline, including after a binding conflict.
+      await q.query("UPDATE sms_codes SET code_hash = '' WHERE phone = $1", [phone]);
+      return null;
+    });
+    if (error) throw new LoginError(error);
     return phone;
   }
 }

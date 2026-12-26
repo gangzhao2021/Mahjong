@@ -73,7 +73,10 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof HttpError) return reply.status(error.status).send({ error: error.code, ...error.extra });
-    if (error instanceof LoginError) return reply.status(error.code === 'notConfigured' ? 503 : 400).send({ error: error.code });
+    if (error instanceof LoginError) {
+      const status = error.code === 'notConfigured' || error.code === 'providerError' ? 503 : error.code === 'rateLimited' ? 429 : 400;
+      return reply.status(status).send({ error: error.code, retryAfterMs: error.retryAfterMs });
+    }
     if (error instanceof AccountSuspendedError) return reply.status(403).send({ error: 'suspended', until: error.until?.getTime() ?? null });
     if ((error as { validation?: unknown }).validation || (error as { statusCode?: number }).statusCode === 400) {
       return reply.status(400).send({ error: 'badRequest' });
@@ -103,7 +106,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
       case 'apple': {
         const subject = await verifiers.apple(b.identityToken);
         // Keep a refresh token so the account's Apple authorization can be revoked on deletion.
-        const secret = s.auth.apple && typeof b.authorizationCode === 'string' ? await s.auth.apple.exchange(b.authorizationCode) : null;
+        const secret = s.auth.apple && typeof b.authorizationCode === 'string' ? await s.auth.apple.exchange(b.authorizationCode).catch(() => { throw new LoginError('providerError'); }) : null;
         return { provider: 'apple', subject, secret };
       }
       case 'google':
@@ -145,7 +148,18 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     const accepted = await s.crashes.record(req.ip, player?.id ?? null, req.body);
     return reply.status(accepted ? 202 : 429).send({ ok: accepted });
   });
-  app.get('/config', async () => serverInfo(s));
+  app.get('/config', async () => {
+    const info = serverInfo(s);
+    if (!options.verifiers) {
+      info.loginMethods = info.loginMethods.filter((method) => {
+        if (method === 'apple') return s.auth.appleClientIds.length > 0;
+        if (method === 'google') return s.auth.googleClientIds.length > 0;
+        if (method === 'wechat') return !!s.auth.wechat;
+        return true;
+      });
+    }
+    return info;
+  });
 
   for (const name of ['privacy', 'terms', 'sdks'] as const) {
     app.get(`/legal/${name}`, (req, reply) => {
@@ -183,8 +197,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
 
   app.post('/auth/sms/send', async (req) => {
     if (!loginMethods(s.region).includes('phone')) throw new HttpError(400, 'methodUnavailable');
-    await s.sms.send(body(req).phone);
-    return { ok: true };
+    return { ok: true, ...await s.sms.send(body(req).phone) };
   });
 
   app.get('/account', async (req) => respond(await requirePlayer(req)));
