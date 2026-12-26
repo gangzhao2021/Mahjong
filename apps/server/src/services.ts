@@ -174,19 +174,32 @@ export async function playLimit(s: Services, player: PlayerRow, providers: Provi
 export async function accountSummary(s: Services, player: PlayerRow): Promise<AccountSummary> {
   const providers = await s.accounts.providers(player.id);
   const isGuest = providers.every((p) => p === 'guest');
+  const limit = await playLimit(s, player, providers);
+  // Read the versions and values together as the final step before welcome.
+  const [current] = await s.db.query<{
+    rank_points: number; rank_version: number; balance: string; latest: string | null;
+    reward_day: number; last_reward_date: string | null; games_played: number | null;
+  }>(
+    `SELECT rank_points, rank_version, reward_day, last_reward_date::text AS last_reward_date, balance, games_played,
+       (SELECT max(id) FROM ledger WHERE player_id = $1) AS latest
+     FROM players JOIN wallets ON wallets.player_id = players.id
+     LEFT JOIN player_profiles ON player_profiles.player_id = players.id WHERE players.id = $1`, [player.id],
+  );
   return {
     playerId: player.id,
     nickname: player.nickname,
     avatar: player.avatar,
-    balance: await s.wallet.balance(player.id),
+    balance: Number(current.balance),
+    ledgerId: Number(current.latest ?? 0),
     providers,
     isGuest,
     banterLevel: player.banter_level ?? (s.region === 'china' ? 'mild' : 'spicy'),
-    reward: s.rewards.status(player, s.now()),
+    reward: s.rewards.status(current, s.now()),
     realName: { required: s.region === 'china' && !isGuest, verified: player.real_name_verified, guardianRequired: guardianRequired(s, player) },
-    playLimit: await playLimit(s, player, providers),
-    rank: rankInfo(player.rank_points ?? 0),
-    gamesPlayed: (await s.db.query<{ games_played: number }>('SELECT games_played FROM player_profiles WHERE player_id = $1', [player.id]))[0]?.games_played ?? 0,
+    playLimit: limit,
+    rank: rankInfo(current.rank_points),
+    rankVersion: current.rank_version,
+    gamesPlayed: current.games_played ?? 0,
   };
 }
 

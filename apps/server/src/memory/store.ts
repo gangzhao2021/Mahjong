@@ -86,9 +86,18 @@ export class MemoryStore {
   ) {}
 
   /** Write path, per hand (Appendix B.2): counters deterministically, candidate events, player stats. */
-  async recordHand(playerId: string, gameId: string, deltas: RelationshipDelta[], events: MemoryCandidate[], stats: PlayerHandStats): Promise<void> {
+  async recordHand(playerId: string, gameId: string, deltas: RelationshipDelta[], events: MemoryCandidate[], stats: PlayerHandStats, handIndex?: number): Promise<void> {
     const now = this.now();
     await this.db.tx(async (q) => {
+      if (handIndex !== undefined) {
+        const fresh = await q.query(
+          `INSERT INTO profile_progress (player_id, game_id, last_hand) VALUES ($1, $2, $3)
+           ON CONFLICT (player_id, game_id) DO UPDATE SET last_hand = EXCLUDED.last_hand
+           WHERE profile_progress.last_hand < EXCLUDED.last_hand RETURNING 1`,
+          [playerId, gameId, handIndex],
+        );
+        if (!fresh.length) return;
+      }
       for (const d of deltas) await this.applyDelta(q, playerId, d, now);
       for (const e of events) {
         await q.query('INSERT INTO memory_events (character_id, player_id, kind, summary, importance, game_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
@@ -177,9 +186,18 @@ export class MemoryStore {
   }
 
   /** Game end: counts the game for each character and nudges rivalry by the final standings. */
-  async finishGame(playerId: string, rivalry: { characterId: string; delta: number }[]): Promise<void> {
+  async finishGame(playerId: string, rivalry: { characterId: string; delta: number }[], gameId?: string): Promise<void> {
     const now = this.now();
     await this.db.tx(async (q) => {
+      if (gameId) {
+        const fresh = await q.query(
+          `INSERT INTO profile_progress (player_id, game_id, finished) VALUES ($1, $2, true)
+           ON CONFLICT (player_id, game_id) DO UPDATE SET finished = true
+           WHERE NOT profile_progress.finished RETURNING 1`,
+          [playerId, gameId],
+        );
+        if (!fresh.length) return;
+      }
       for (const r of rivalry) {
         await q.query(
           `INSERT INTO relationships (character_id, player_id, games_together, rivalry, last_seen_at) VALUES ($1, $2, 1, $3, $4)
@@ -196,7 +214,7 @@ export class MemoryStore {
         [playerId],
       );
     });
-    await this.prune(playerId);
+    if (rivalry.length) await this.prune(playerId);
   }
 
   /** Read path (Appendix B.3): what each character remembers about the player, faded to now. */

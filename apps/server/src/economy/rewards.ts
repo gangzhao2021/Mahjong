@@ -31,20 +31,21 @@ export class Rewards {
     const cycle = this.config.loginRewards;
     const dayIndex = row.reward_day % cycle.length;
     const last = row.last_reward_date ? toDate(row.last_reward_date) : null;
-    return { cycle, dayIndex, claimable: last !== gameDay(now, this.config), nextAmount: cycle[dayIndex] };
+    return { cycle, dayIndex, claimable: last === null || last < gameDay(now, this.config), nextAmount: cycle[dayIndex] };
   }
 
   async claim(playerId: string, now = new Date()): Promise<{ amount: number; balance: number; status: RewardStatus }> {
     const day = gameDay(now, this.config);
     return this.db.tx(async (q) => {
       const rows = await q.query<{ reward_day: number; last_reward_date: string | Date | null }>(
-        'SELECT reward_day, last_reward_date FROM players WHERE id = $1 FOR UPDATE',
+        'SELECT reward_day, last_reward_date::text AS last_reward_date FROM players WHERE id = $1 FOR UPDATE',
         [playerId],
       );
       if (!rows.length) throw new Error('Unknown player');
       const status = this.status(rows[0], now);
       if (!status.claimable) throw new AlreadyClaimedError();
       const change = await this.wallet.apply(playerId, status.nextAmount, 'loginReward', day, { cycleDay: status.dayIndex + 1 }, q);
+      if (change.duplicate) throw new AlreadyClaimedError();
       const nextDay = (status.dayIndex + 1) % this.config.loginRewards.length;
       await q.query('UPDATE players SET reward_day = $2, last_reward_date = $3 WHERE id = $1', [playerId, nextDay, day]);
       return {

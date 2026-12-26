@@ -48,8 +48,8 @@ export class Achievements {
   /** Unlocks whatever a finished hand earned and pays it straight away. */
   async recordHand(playerId: string, seat: Seat, result: HandResult): Promise<EarnedReward[]> {
     const earned = new Set<AchievementId>();
-    const win = result.wins.find((w) => w.seat === seat);
-    if (win) {
+    for (const win of result.wins) {
+      if (win.seat !== seat) continue;
       earned.add('firstWin');
       if (win.selfDraw) earned.add('firstSelfDraw');
       for (const [id, patterns] of PATTERN_ACHIEVEMENTS) if (win.patterns.some((p) => patterns.includes(p))) earned.add(id);
@@ -100,7 +100,7 @@ export class Achievements {
   async claim(playerId: string, id: string): Promise<number> {
     const achievement = ACHIEVEMENTS.find((a) => a.id === id);
     if (!achievement) throw new NothingToClaimError();
-    return this.db.tx(async (q) => {
+    const amount = await this.db.tx(async (q) => {
       const rows = await q.query<{ claimed: boolean }>('SELECT claimed FROM player_achievements WHERE player_id = $1 AND achievement_id = $2 FOR UPDATE', [
         playerId,
         id,
@@ -108,7 +108,9 @@ export class Achievements {
       if (!rows.length || rows[0].claimed) throw new NothingToClaimError();
       const change = await this.wallet.apply(playerId, achievement.reward, 'achievementReward', id, { achievement: id }, q);
       await q.query('UPDATE player_achievements SET claimed = true WHERE player_id = $1 AND achievement_id = $2', [playerId, id]);
-      return change.applied;
+      return change.duplicate ? null : change.applied;
     });
+    if (amount === null) throw new NothingToClaimError();
+    return amount;
   }
 }

@@ -43,7 +43,25 @@ export interface TimedEvent {
   event: GameEvent;
 }
 
+function mergeAccount(previous: AccountSummary | null, incoming: AccountSummary): AccountSummary {
+  if (!previous || !incoming || previous.playerId !== incoming.playerId) return incoming;
+  return {
+    ...incoming,
+    ...((previous.ledgerId ?? 0) > (incoming.ledgerId ?? 0)
+      ? { balance: previous.balance, ledgerId: previous.ledgerId, reward: previous.reward } : {}),
+    ...((previous.rankVersion ?? 0) > (incoming.rankVersion ?? 0)
+      ? { rank: previous.rank, rankVersion: previous.rankVersion } : {}),
+    gamesPlayed: Math.max(previous.gamesPlayed ?? 0, incoming.gamesPlayed ?? 0),
+  };
+}
+
+function walletUpdate(account: AccountSummary | null, { balance, ledgerId }: { balance: number; ledgerId?: number }) {
+  if (!account || (ledgerId !== undefined && ledgerId < (account.ledgerId ?? 0))) return account;
+  return { ...account, balance, ledgerId };
+}
+
 export interface GameState {
+  handsPlayed?: number;
   status: ConnectionStatus;
   waiting: boolean;
   playerId: string | null;
@@ -152,7 +170,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
               table: msg.inGame ? s.table : null,
               catalog: msg.catalog,
               banterLevel: msg.banterLevel,
-              account: msg.account,
+              account: mergeAccount(s.account, msg.account),
             }));
             if (!msg.inGame) tableRef.current = null;
             break;
@@ -192,19 +210,30 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
             setState((s) => ({
               ...s,
               rewards: { items: msg.items, at: Date.now() },
-              account: s.account ? { ...s.account, balance: msg.balance } : s.account,
+              account: walletUpdate(s.account, msg),
+            }));
+            break;
+          case 'progress':
+            setState((s) => ({
+              ...s,
+              handsPlayed: Math.max(s.handsPlayed ?? 0, msg.handsPlayed),
+              account: s.account ? { ...s.account, gamesPlayed: Math.max(s.account.gamesPlayed, msg.gamesPlayed) } : null,
             }));
             break;
           case 'rank':
-            setState((s) => ({ ...s, lastRank: msg.result, account: s.account ? { ...s.account, rank: msg.result.after } : s.account }));
+            setState((s) => (msg.rankVersion ?? 0) < (s.account?.rankVersion ?? 0) ? s : ({
+              ...s, lastRank: msg.result,
+              account: s.account ? { ...s.account, rank: msg.result.after, rankVersion: msg.rankVersion } : null,
+            }));
             break;
           case 'wallet':
             setState((s) => ({
               ...s,
-              account: s.account ? { ...s.account, balance: msg.balance } : s.account,
+              account: walletUpdate(s.account, msg),
               // Old servers omitted the game ID. A late payout still updates the account,
               // but must not replace the active game's settlement.
-              lastWallet: msg.change && (!msg.change.gameId || msg.change.gameId === s.table?.gameId)
+              lastWallet: msg.change && (!msg.change.gameId || msg.change.gameId === s.table?.gameId) &&
+                (!s.table || msg.change.handIndex >= s.table.handIndex)
                 ? { ...msg.change, gameId: msg.change.gameId ?? s.table?.gameId ?? null }
                 : s.lastWallet,
             }));
@@ -297,7 +326,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
     setBanter: useCallback((level) => send({ type: 'setBanter', level }), [send]),
     reportLine: useCallback((entryId) => send({ type: 'reportLine', entryId }), [send]),
     blockPlayer: useCallback((seat) => send({ type: 'blockPlayer', seat }), [send]),
-    setAccount: useCallback((account) => setState((s) => ({ ...s, account, banterLevel: account.banterLevel })), []),
+    setAccount: useCallback((account) => setState((s) => ({ ...s, account: mergeAccount(s.account, account), banterLevel: account.banterLevel })), []),
     dismissPendingResult: useCallback(() => setState((s) => ({ ...s, pendingResult: null })), []),
     dismissGameSummary: useCallback(() => setState((s) => ({ ...s, gameSummary: null })), []),
   };

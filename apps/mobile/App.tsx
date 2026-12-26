@@ -220,7 +220,7 @@ function Main() {
   } else if (game.account!.realName.guardianRequired) {
     screen = <RealNameScreen key="guardian" token={token} guardian onVerified={setAccount} onLogout={logout} />;
   } else if (historyOpen && !game.table) {
-    screen = <HistoryScreen token={token} onClose={() => setHistoryOpen(false)} />;
+    screen = <HistoryScreen handsPlayed={game.handsPlayed} token={token} onClose={() => setHistoryOpen(false)} />;
   } else if (game.table) {
     screen = <GameScreen key={game.table.gameId} game={{ ...game, table: game.table }} onNewGame={() => start(nextGameOptions(game.table!, lastOptions.current, getSettings().practiceAiLevel))} />;
   } else {

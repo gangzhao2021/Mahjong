@@ -45,6 +45,7 @@ const LIMIT_WARNING_MS = 5 * 60_000;
 const CHECKPOINT_DEBOUNCE_MS = 250;
 
 interface SavedGame {
+  tracksProgress?: boolean;
   room: RoomCheckpoint;
   plan: GamePlan;
   language?: Language;
@@ -62,6 +63,7 @@ export class Lobby {
   /** Open sockets per player, so an admin action can disconnect them. */
   private sockets = new Map<string, Set<WebSocket>>();
   /** Settlement work in flight (tests can await it). */
+  private readonly payouts = new Map<string, Promise<void>>();
   readonly settling = new Set<Promise<void>>();
   /** Pending checkpoint writes per player. */
   private saveTimers = new Map<string, { gameId: string; timer: NodeJS.Timeout; write: () => Promise<void> }>();
@@ -166,8 +168,10 @@ export class Lobby {
             .then((r) => Number(r[0].id))
             .catch(() => null);
           // The login reward arrives by itself: no button to remember to press.
+          await this.payouts.get(player.id);
+          if (socket.readyState !== socket.OPEN) return;
           const login = this.deps.config.autoLoginReward ? await this.payLoginReward(player.id) : null;
-          const account = await accountSummary(this.s, (login && (await this.s.accounts.get(player.id))) || player);
+          const account = await accountSummary(this.s, player);
           if (socket.readyState !== socket.OPEN) return;
           const room = this.rooms.get(player.id);
           const waiting = this.friends.tableOf(player.id);
@@ -181,7 +185,7 @@ export class Lobby {
             ...(waiting ? { friendRoom: this.friends.info(waiting) } : {}),
             account,
           });
-          if (login) send({ type: 'rewards', items: [{ kind: 'login', id: 'login', amount: login.amount }], balance: login.balance });
+          if (login) send({ type: 'rewards', items: [{ kind: 'login', id: 'login', amount: login.amount }], balance: account.balance, ledgerId: account.ledgerId });
           if (room && !room.isClosed) room.attach(socket, this.seatIn(room, player.id));
           else await this.deliverPendingResult(player.id, send);
           const current = this.friends.tableOf(player.id);
@@ -242,6 +246,8 @@ export class Lobby {
         this.startingSolo.add(player.id);
         try {
           this.friends.leave(player.id);
+          await this.payouts.get(player.id);
+          if (this.stopping || socket.readyState !== socket.OPEN) return;
           // Account state may have changed over HTTP since the socket connected (real-name, coins…).
           const fresh = await this.s.accounts.get(player.id);
           if (!fresh) return fail('unauthorized', 'Account no longer exists');
@@ -504,7 +510,7 @@ export class Lobby {
           void this.s.memory.recordQuote(player.id, characterId, text, room.id).catch((e) => console.error('Memory update failed:', e));
         },
       },
-      onHandEnd: (r, handIndex, result) => this.track(this.afterHand(player, r, plan, handIndex, result)),
+      onHandEnd: (r, handIndex, result) => this.queueHand(player, r, plan, handIndex, result),
       // A friend room is checkpointed under the host, with each friend's seat and plan.
       onChange: (r) => this.scheduleCheckpoint(player.id, r, plan, language, guests.map((g) => ({ seat: g.seat, plan: g.plan }))),
       onClosed: (r) => {
@@ -551,7 +557,7 @@ export class Lobby {
       if (room.isClosed && !this.stopping) return;
       // A finished game (settled within the debounce window) has nothing to resume.
       if (room.gameOver) return void (await this.s.db.query('DELETE FROM active_games WHERE player_id = $1 AND game_id = $2', [playerId, room.id]).catch(() => undefined));
-      const saved: SavedGame = { room: room.checkpoint(), plan, language, guestPlans };
+      const saved: SavedGame = { tracksProgress: true, room: room.checkpoint(), plan, language, guestPlans };
       await this.s.db
         .query(
           `INSERT INTO active_games (player_id, game_id, state, updated_at) VALUES ($1, $2, $3, now())
@@ -627,10 +633,8 @@ export class Lobby {
     const room = this.buildRoom(player, saved.plan, ai, saved.language ?? 'zh', { checkpoint: saved.room, coinChange: Number(total) }, guests);
     // The server may have stopped before the last hand was settled; settlement is idempotent.
     if (room.handEnded) {
-      const settled = room.multiplayer ? this.afterFriendHand(room, room.lastResult!) : this.settle(playerId, room, saved.plan, room.currentHandIndex, room.lastResult!);
-      this.track(settled);
+      await this.queueHand(player, room, saved.plan, room.currentHandIndex, room.lastResult!, !!saved.tracksProgress);
       if (room.gameOver) {
-        await settled;
         room.close();
         return false;
       }
@@ -639,7 +643,6 @@ export class Lobby {
     return true;
   }
 
-  /** Coins first (what the player sees), then memory (best effort). */
   /** Pays today's login reward if it is still due; null otherwise (already paid, or a concurrent connection paid it). */
   private async payLoginReward(playerId: string): Promise<{ amount: number; balance: number } | null> {
     try {
@@ -656,39 +659,58 @@ export class Lobby {
     return this.deps.dialogue.roster.characters;
   }
 
-  private async afterHand(player: PlayerRow, room: Room, plan: GamePlan, handIndex: number, result: HandResult): Promise<void> {
-    if (room.multiplayer) return this.afterFriendHand(room, result);
-    await this.settle(player.id, room, plan, handIndex, result);
-    await this.remember(player, room, plan, result).catch((error) => console.error('Recording AI memory failed:', error));
-    // After the memory write, so lifetime counts in the profile include this hand.
-    const rewards = await this.s.achievements.recordHand(player.id, room.humanSeat, result).catch((error) => {
-      console.error('Recording achievements failed:', error);
-      return [];
-    });
-    if (rewards.length) room.human.send({ type: 'rewards', items: rewards, balance: await this.s.wallet.balance(player.id) });
-    if (room.gameOver) {
-      const rank = await this.s.ranks.recordGame(player.id, room.id, plan.stake, room.totals, room.humanSeat).catch((error) => {
-        console.error('Recording rank failed:', error);
-        return null;
-      });
-      if (rank) room.human.send({ type: 'rank', result: rank });
-    }
-  }
-
-  /** Friend rooms: points only (no coins, unranked, no AI memory); each player gets their achievements and result. */
-  private async afterFriendHand(room: Room, result: HandResult): Promise<void> {
+  /** Serialize payouts per player and freeze the hand boundary before any await. */
+  private queueHand(player: PlayerRow, room: Room, plan: GamePlan, handIndex: number, result: HandResult, updateStats = true): Promise<void> {
+    const final = room.gameOver;
+    const history = room.historySaved;
     const players = room.players;
-    // Deliver the result while the recipients of the final snapshot are still attached.
-    if (room.gameOver) {
-      await Promise.all(players.map((p) => this.finishGame(p.playerId, room.summary(p.seat), room, p.seat)));
-    }
-    for (const p of players) {
-      const rewards = await this.s.achievements.recordHand(p.playerId, p.seat, result).catch((error) => {
-        console.error('Recording achievements failed:', error);
-        return [];
-      });
-      if (rewards.length) room.sendTo(p.seat, { type: 'rewards', items: rewards, balance: await this.s.wallet.balance(p.playerId) });
-    }
+    const work = Promise.all(players.map((p) => this.payouts.get(p.playerId))).then(async () => {
+      if (!room.multiplayer) await this.settle(player.id, room, plan, handIndex, result);
+      const outcomes = await Promise.allSettled(players.map(async (p) => {
+        if (final) {
+          await this.finishGame(p.playerId, room.summary(p.seat), room, p.seat)
+            .catch((error) => console.error('Saving game summary failed:', error));
+        }
+        if (final && !room.multiplayer) {
+          const rank = await this.s.ranks.recordGame(player.id, room.id, plan.stake, room.totals, room.humanSeat).catch((error) => {
+            console.error('Recording rank failed:', error);
+            return null;
+          });
+          if (rank) {
+            room.rankResult = rank;
+            this.sendToPlayer(player.id, { type: 'rank', result: rank, rankVersion: rank.rankVersion });
+          }
+        }
+        // Friend seats count toward lifetime totals without writing AI memories.
+        try {
+          if (updateStats && room.multiplayer) {
+            const { stats } = extractHandMemory({ humanSeat: p.seat, characters: [], result, playerName: p.name });
+            await this.s.memory.recordHand(p.playerId, room.id, [], [], stats, handIndex);
+            if (final) await this.s.memory.finishGame(p.playerId, [], room.id);
+          } else if (updateStats) {
+            await this.remember(player, room, plan, result, handIndex, final);
+          }
+        } catch (error) {
+          console.error('Recording player progress failed:', error);
+        }
+        const rewards = await this.s.achievements.recordHand(p.playerId, p.seat, result).catch((error) => {
+          console.error('Recording achievements failed:', error);
+          return [];
+        });
+        if (rewards.length) this.sendToPlayer(p.playerId, { type: 'rewards', items: rewards, ...await this.s.wallet.snapshot(p.playerId) });
+        await history;
+        const stats = await this.s.memory.stats(p.playerId);
+        if (stats) this.sendToPlayer(p.playerId, { type: 'progress', handsPlayed: stats.handsPlayed, gamesPlayed: stats.gamesPlayed });
+      }));
+      for (const outcome of outcomes) {
+        if (outcome.status === 'rejected') console.error('Recording seat result failed:', outcome.reason);
+      }
+    }).catch((error) => console.error('Hand settlement failed:', error)).finally(() => {
+      for (const p of players) if (this.payouts.get(p.playerId) === work) this.payouts.delete(p.playerId);
+    });
+    for (const p of players) this.payouts.set(p.playerId, work);
+    this.track(work);
+    return work;
   }
 
   /** Starts a friend room: members take seats in join order, AI fill the rest. */
@@ -737,22 +759,23 @@ export class Lobby {
   }
 
   /** Long-term memory write path (PRD Appendix B.2). */
-  private async remember(player: PlayerRow, room: Room, plan: GamePlan, result: HandResult): Promise<void> {
+  private async remember(player: PlayerRow, room: Room, plan: GamePlan, result: HandResult, handIndex: number, final: boolean): Promise<void> {
     const memory = extractHandMemory({ humanSeat: room.humanSeat, characters: room.aiSeats, result, playerName: player.nickname });
-    await this.s.memory.recordHand(player.id, room.id, memory.relationships, memory.events, memory.stats);
-    if (!room.gameOver) return;
+    await this.s.memory.recordHand(player.id, room.id, memory.relationships, memory.events, memory.stats, handIndex);
+    if (!final) return;
     const totals = room.totals;
     await this.s.memory.finishGame(
       player.id,
       room.aiSeats.map((a) => ({ characterId: a.characterId, delta: gameEndRivalry(totals[room.humanSeat], totals[a.seat], plan.baseScore) })),
+      room.id,
     );
     // One LLM call per game polishes the summaries; templates are kept if it fails.
-    await summarizeGame(this.s.memory, this.deps.llm, this.deps.moderator, {
+    this.track(summarizeGame(this.s.memory, this.deps.llm, this.deps.moderator, {
       playerId: player.id,
       gameId: room.id,
       playerName: player.nickname,
       characterNames: new Map(room.aiSeats.map((a) => [a.characterId, a.name])),
-    });
+    }).then(() => undefined));
   }
 
   /**
@@ -769,10 +792,9 @@ export class Lobby {
         points,
         stake: plan.stake,
       });
-      const gameTotal = change.duplicate ? room.coinTotal : room.addCoinChange(change.applied);
-      room.human.send({ type: 'wallet', balance: change.balance, change: { gameId: room.id, amount: change.applied, requested: change.requested, handIndex, gameTotal } });
+      const gameTotal = room.recordSettlement(handIndex, change.applied, change.duplicate);
+      this.sendToPlayer(playerId, { type: 'wallet', balance: change.balance, ledgerId: change.ledgerId, change: { gameId: room.id, amount: change.applied, requested: change.requested, handIndex, gameTotal } });
     }
-    if (room.gameOver) await this.finishGame(playerId, room.summary(), room);
   }
 
   /** Shows the result now, or stores it for the next login if the player is away (PRD §14.1). */
@@ -845,7 +867,7 @@ export class Lobby {
     for (const room of this.rooms.values()) room.close();
     for (const id of [...this.limitTimers.keys()]) this.clearLimit(id);
     this.pacer.dispose();
-    await Promise.all([...writes, ...this.writing.values()]);
+    await Promise.all([...writes, ...this.writing.values(), ...this.payouts.values()]);
   }
 }
 

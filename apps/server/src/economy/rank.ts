@@ -45,7 +45,7 @@ export class Ranks {
   constructor(private readonly db: Db) {}
 
   /** Applies a finished game once; null when it doesn't count or was already applied. */
-  async recordGame(playerId: string, gameId: string, stake: StakeInfo, totals: readonly number[], seat: Seat): Promise<RankResult | null> {
+  async recordGame(playerId: string, gameId: string, stake: StakeInfo, totals: readonly number[], seat: Seat): Promise<(RankResult & { rankVersion: number }) | null> {
     if (!isRanked(stake)) return null;
     const place = placement(totals, seat);
     return this.db.tx(async (q) => {
@@ -55,8 +55,8 @@ export class Ranks {
       if (!rows.length) return null;
       const before = rows[0].rank_points;
       const after = rankAfter(before, place, stake.tableId);
-      await q.query('UPDATE players SET rank_points = $2 WHERE id = $1', [playerId, after]);
-      return { gameId, place, change: after - before, before: rankInfo(before), after: rankInfo(after) };
+      const [updated] = await q.query<{ rank_version: number }>('UPDATE players SET rank_points = $2, rank_version = rank_version + 1 WHERE id = $1 RETURNING rank_version', [playerId, after]);
+      return { gameId, place, rankVersion: updated.rank_version, change: after - before, before: rankInfo(before), after: rankInfo(after) };
     });
   }
 }

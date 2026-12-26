@@ -103,6 +103,9 @@ export function ResultPanel({ locked, hidden, chatButton, table, result, handCoi
         {!flow && heading}
         <ScrollView style={styles.scroll} contentContainerStyle={{ gap: 10 }}>
           {flow && heading}
+          {table.stake.multiplier > 0 && handCoins === null && (
+            <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{T.settling}</Text>
+          )}
           {(rank || (table.stake.multiplier > 0 && handCoins !== null)) && (
             <View style={[styles.rewards, compact && styles.wideRewards]}>
               {table.stake.multiplier > 0 && handCoins !== null && (
@@ -110,6 +113,9 @@ export function ResultPanel({ locked, hidden, chatButton, table, result, handCoi
                   <Coins size={19} color={colors.highlight} />
                   <View style={styles.amounts}>
                     <Text style={styles.coins}>{T.handCoins(handCoins)}</Text>
+                    {handCoins > result.deltas[table.mySeat] * table.stake.multiplier && (
+                      <Text style={styles.capped}>{T.lossCapped}</Text>
+                    )}
                     {table.gameOver && <Text style={styles.coins}>{T.gameCoins(gameCoins)}</Text>}
                   </View>
                 </PopIn>
@@ -254,6 +260,7 @@ const styles = StyleSheet.create({
   reward: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   amounts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
   coins: { fontSize: 16, fontWeight: '900', color: colors.highlight, fontVariant: ['tabular-nums'] },
+  capped: { color: colors.light, fontSize: 13, width: '100%' },
   rankText: { flex: 1, fontSize: 14, fontWeight: '800', color: colors.light },
   deal: { gap: 4 },
   dealRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },

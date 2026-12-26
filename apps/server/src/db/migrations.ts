@@ -277,4 +277,16 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE chat_log ADD COLUMN ai_source text
   `,
+  // Resolve wallet ordering and make profile increments safe on checkpoint retries.
+  `
+  CREATE INDEX ledger_player_id_desc ON ledger(player_id, id DESC);
+  ALTER TABLE players ADD COLUMN rank_version int NOT NULL DEFAULT 0;
+  CREATE TABLE profile_progress (
+    player_id text NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    game_id text NOT NULL,
+    last_hand int NOT NULL DEFAULT -1,
+    finished boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (player_id, game_id)
+  )
+  `,
 ];
