@@ -1,0 +1,64 @@
+import { PROTOCOL_VERSION } from '@mahjong/protocol';
+import { expect, it } from 'vitest';
+import { api, Client, FAST, gameOver, guestLogin, playAsBot, startServer } from './helpers';
+
+it('serializes first sign-in and never silently replaces a linked provider', async () => {
+  const server = await startServer();
+  const login = () => api(server, 'POST', '/auth/google', { idToken: 'original' });
+  const [a, b] = await Promise.all([login(), login()]);
+  expect(a.status).toBe(200);
+  expect(b.body.account.playerId).toBe(a.body.account.playerId);
+  expect(b.body.token).not.toBe(a.body.token);
+  const link = (idToken: string) => api(server, 'POST', '/account/link/google', { idToken }, b.body.token);
+  expect((await link('original')).status).toBe(200);
+  expect(await link('replacement')).toMatchObject({ status: 409, body: { error: 'providerInUse' } });
+  expect((await login()).body.account.playerId).toBe(a.body.account.playerId);
+  expect((await api(server, 'GET', '/ledger', undefined, a.body.token)).body.entries).toHaveLength(1);
+  const other = await guestLogin(server, 'second-device');
+  const race = await Promise.all([other, a.body.token].map((token) =>
+    api(server, 'POST', '/account/link/apple', { identityToken: 'shared' }, token)));
+  expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  const apple = await api(server, 'POST', '/auth/apple', { identityToken: 'shared' });
+  expect(apple.body.account.playerId).toBe(race.find((r) => r.status === 200)!.body.account.playerId);
+});
+
+it('keeps progress across guest upgrade and device logout, with no crossover to another account', async () => {
+  const server = await startServer({ ...FAST, autoLoginReward: true });
+  const first = await Client.connect(server);
+  const token = await guestLogin(server, 'device-with-progress');
+  const { playerId } = await first.helloWithToken(token);
+  playAsBot(first);
+  first.send({ type: 'startGame', options: { private: { handsPerGame: 2, baseScore: 0 } } });
+  await first.next(gameOver);
+  await Promise.all([...server.lobby.settling]);
+  const db = server.services.db;
+  await db.query('UPDATE players SET rank_points = 411, rank_version = 2 WHERE id = $1', [playerId]);
+  await db.query("INSERT INTO player_achievements(player_id, achievement_id) VALUES ($1, 'wins50')", [playerId]);
+  const read = async (t: string, path: string) => (await api(server, 'GET', path, undefined, t)).body;
+  const before = await read(token, '/account');
+  const link = await api(server, 'POST', '/account/link/google', { idToken: 'returning' }, token);
+  expect(link.body.account).toMatchObject({ playerId, isGuest: false, balance: before.account.balance, rank: { points: 411 } });
+  expect((await first.next((m) => m.type === 'accountSync')).account.isGuest).toBe(false);
+  const second = await Client.connect(server);
+  const otherToken = (await api(server, 'POST', '/auth/google', { idToken: 'returning' })).body.token;
+  expect((await second.helloWithToken(otherToken)).account).toEqual(link.body.account);
+  const claim = await api(server, 'POST', '/achievements/claim', { id: 'wins50' }, otherToken);
+  expect((await first.next((m) => m.type === 'accountSync')).account.balance).toBe(before.account.balance + claim.body.amount);
+  const paths = ['/account', '/ledger', '/stats', '/history', '/achievements'];
+  const snapshots = await Promise.all(paths.map((path) => read(token, path)));
+  expect(snapshots[1].entries.filter((e: { type: string }) => e.type === 'loginReward')).toHaveLength(1);
+  expect(snapshots[3].hands).toHaveLength(2);
+  const unrelated = await guestLogin(server, 'different-device');
+  first.send({ type: 'hello', protocol: PROTOCOL_VERSION, token: unrelated });
+  expect((await first.next((m) => m.type === 'error')).code).toBe('badMessage');
+  expect((await api(server, 'POST', '/account/logout', {}, token)).status).toBe(200);
+  expect((await first.next((m) => m.type === 'error')).code).toBe('unauthorized');
+  expect((await api(server, 'GET', '/account', undefined, token)).status).toBe(401);
+  expect(await server.services.accounts.authenticate(token + '.extra')).toBeNull();
+  expect(await Promise.all(paths.map((path) => read(otherToken, path)))).toEqual(snapshots);
+  expect((await api(server, 'POST', '/achievements/claim', { id: 'wins50' }, otherToken)).status).toBe(409);
+  expect((await read(unrelated, '/account')).account).toMatchObject({ balance: 20000, rank: { points: 0 }, gamesPlayed: 0 });
+  expect((await read(unrelated, '/history')).hands).toEqual([]);
+  expect((await read(unrelated, '/achievements')).achievements.every((a: { claimed: boolean }) => !a.claimed)).toBe(true);
+  expect(second.ws.readyState).toBe(second.ws.OPEN);
+});

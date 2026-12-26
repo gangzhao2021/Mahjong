@@ -14,7 +14,7 @@ import { AiPicker, RoomOptions } from '../components/RoomOptions';
 import { roomBase } from '../game/roomInput';
 import { formStyles, Sheet } from '../components/Sheet';
 import { SettingsSheet } from './SettingsSheet';
-import { updateSettings, useSettings } from '../settings';
+import { updateLobbyPreferences, updateSettings, useSettings } from '../settings';
 import { AchievementsSheet } from './AchievementsSheet';
 import { FriendRoomEntrySheet, WaitingRoomSheet, type FriendActions } from './FriendRoomSheet';
 import { TileFan } from '../components/TileFan';
@@ -75,7 +75,8 @@ export function LobbyScreen({ info, token, account, status, waiting, onRetry, on
 
   // Quick start goes back to the table played last, or the closest cheaper one the player can still afford.
   // It never moves anyone up to higher stakes on its own; new players start at practice.
-  const { lastTableId, bindReminderSnoozedUntil, practiceAiLevel } = useSettings();
+  const { lobbyByPlayer, practiceAiLevel } = useSettings();
+  const { lastTableId, bindReminderSnoozedUntil = 0 } = lobbyByPlayer[account.playerId] ?? {};
   // Guests who keep playing get a quiet reminder to link an account; "not now" hides it for a week.
   const [now] = useState(() => Date.now());
   const remindBind = account.isGuest && account.gamesPlayed >= 2 && bindReminderSnoozedUntil < now;
@@ -83,7 +84,7 @@ export function LobbyScreen({ info, token, account, status, waiting, onRetry, on
   const affordable = info.tables.slice(0, lastIndex + 1).filter((t) => account.balance >= t.minCoins);
   const quick = tutorialDone >= 0 && tutorialDone < 2 && !lastTableId ? info.tables[0] : (affordable[affordable.length - 1] ?? info.tables[0]);
   const play = (tableId: string) => {
-    updateSettings({ lastTableId: tableId });
+    updateLobbyPreferences(account.playerId, { lastTableId: tableId });
     // The practice table plays at the strength the player picked on its card; coin tables set their own.
     const free = info.tables.find((t) => t.id === tableId)?.multiplier === 0;
     onStart(free && practiceAiLevel ? { tableId, aiLevel: practiceAiLevel } : { tableId });
@@ -284,7 +285,7 @@ export function LobbyScreen({ info, token, account, status, waiting, onRetry, on
         <View style={[styles.bind, styles.capped]}>
           <Text style={styles.bindText}>🔐 {T.bindReminder.text}</Text>
           <Btn label={T.bindReminder.bind} primary onPress={() => onOpenAccount('signInMethods')} />
-          <Btn label={T.bindReminder.later} onPress={() => updateSettings({ bindReminderSnoozedUntil: Date.now() + 7 * 24 * 3600_000 })} />
+          <Btn label={T.bindReminder.later} onPress={() => updateLobbyPreferences(account.playerId, { bindReminderSnoozedUntil: Date.now() + 7 * 24 * 3600_000 })} />
         </View>
       )}
 

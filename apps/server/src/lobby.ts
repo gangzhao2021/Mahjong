@@ -5,6 +5,7 @@ import { createRng, smallTableRules, isValidTile, type Action, type HandResult, 
 import {
   AI_LEVELS,
   PROTOCOL_VERSION,
+  type AccountSummary,
   type AiLevel,
   type ChatCatalog,
   type ClientMessage,
@@ -14,7 +15,7 @@ import {
 } from '@mahjong/protocol';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import type { PlayerRow } from './accounts/accounts';
+import { sessionFingerprint, type PlayerRow } from './accounts/accounts';
 import { ChatGuard } from './chatGuard';
 import type { ServerConfig } from './config';
 import type { DialogueConfig } from './dialogueConfig';
@@ -61,6 +62,7 @@ export class Lobby {
   /** Play-time limit timers per player (China minors / guest trial). */
   private limitTimers = new Map<string, NodeJS.Timeout[]>();
   /** Open sockets per player, so an admin action can disconnect them. */
+  private readonly sessions = new WeakMap<WebSocket, string>();
   private sockets = new Map<string, Set<WebSocket>>();
   /** Settlement work in flight (tests can await it). */
   private readonly payouts = new Map<string, Promise<void>>();
@@ -132,7 +134,25 @@ export class Lobby {
     return player.banter_level ?? this.deps.dialogue.defaultBanter;
   }
 
+  syncAccount(account: AccountSummary, except?: WebSocket): void {
+    for (const socket of this.sockets.get(account.playerId) ?? []) {
+      if (socket !== except && socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: 'accountSync', account } satisfies ServerMessage));
+    }
+  }
+
+  endSession(playerId: string, token: string): void {
+    const fingerprint = sessionFingerprint(token);
+    for (const socket of this.sockets.get(playerId) ?? []) {
+      if (this.sessions.get(socket) !== fingerprint) continue;
+      this.sessions.delete(socket);
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: 'error', code: 'unauthorized', message: 'Signed out' }));
+      socket.close();
+    }
+  }
+
   handleConnection(socket: WebSocket): void {
+    let identified = false;
+    let welcomed = false;
     let player: PlayerRow | null = null;
     let sessionId: Promise<number | null> | null = null;
     const send = (m: ServerMessage) => {
@@ -153,15 +173,25 @@ export class Lobby {
       try {
         if (msg.type === 'hello') {
           if (msg.protocol !== PROTOCOL_VERSION) return fail('protocolMismatch', `Server speaks protocol ${PROTOCOL_VERSION}`);
-          player = await this.s.accounts.authenticate(msg.token);
+          if (identified) return fail('badMessage', 'Open a new connection to change accounts');
+          identified = true;
+          const authenticated = await this.s.accounts.authenticate(msg.token);
           if (socket.readyState !== socket.OPEN) return;
-          if (!player) return fail('unauthorized', 'Invalid or expired session');
+          if (!authenticated) return fail('unauthorized', 'Invalid or expired session');
+          player = authenticated;
+          this.sessions.set(socket, sessionFingerprint(msg.token));
           // The China build talks Chinese only (Appendix D); older clients send no locale.
           const language: Language = this.s.region !== 'china' && msg.locale === 'en' ? 'en' : 'zh';
           this.languages.set(player.id, language);
           if (player.chat_suspended_until) this.chatGuard.restore(player.id, new Date(player.chat_suspended_until).getTime());
           if (!this.sockets.has(player.id)) this.sockets.set(player.id, new Set());
           this.sockets.get(player.id)!.add(socket);
+          // Logout can commit while authentication is awaiting the database.
+          if (!await this.s.accounts.authenticate(msg.token)) {
+            this.endSession(player.id, msg.token);
+            return;
+          }
+          if (socket.readyState !== socket.OPEN) return;
           // Play session for analytics (DAU, session length — PRD §33).
           sessionId ??= this.s.db
             .query<{ id: string }>('INSERT INTO play_sessions (player_id, started_at) VALUES ($1, $2) RETURNING id', [player.id, this.s.now()])
@@ -185,6 +215,8 @@ export class Lobby {
             ...(waiting ? { friendRoom: this.friends.info(waiting) } : {}),
             account,
           });
+          welcomed = true;
+          if (login) this.syncAccount(account, socket);
           if (login) send({ type: 'rewards', items: [{ kind: 'login', id: 'login', amount: login.amount }], balance: account.balance, ledgerId: account.ledgerId });
           if (room && !room.isClosed) room.attach(socket, this.seatIn(room, player.id));
           else await this.deliverPendingResult(player.id, send);
@@ -192,7 +224,7 @@ export class Lobby {
           if (current) this.friends.broadcast(current);
           return;
         }
-        if (!player) return fail('helloRequired', 'Send hello first');
+        if (!welcomed || !player || !this.sessions.has(socket)) return fail('helloRequired', 'Send hello first');
         await this.handle(msg, player, socket, send, fail);
       } catch (error) {
         console.error('Message handling failed:', error);

@@ -289,4 +289,13 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (player_id, game_id)
   )
   `,
+  // Revoke one sign-in without invalidating other devices.
+  `
+  CREATE TABLE revoked_sessions (
+    fingerprint text PRIMARY KEY,
+    player_id text NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+  );
+  CREATE INDEX revoked_sessions_expiry ON revoked_sessions(expires_at)
+  `,
 ];

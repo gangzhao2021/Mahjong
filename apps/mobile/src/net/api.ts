@@ -56,6 +56,7 @@ export const api = {
   config: () => request<ServerInfo>('GET', '/config'),
   login: (method: LoginMethod, credentials: Record<string, unknown>) => request<Session>('POST', `/auth/${method}`, { ...credentials, locale: getLocale() }),
   sendSmsCode: (phone: string) => request<{ ok: true }>('POST', '/auth/sms/send', { phone }),
+  logout: (token: string) => request<{ ok: true }>('POST', '/account/logout', {}, token),
   account: (token: string) => request<AccountOnly>('GET', '/account', undefined, token),
   updateProfile: (token: string, patch: { nickname?: string; avatar?: string; banterLevel?: BanterLevel }) =>
     request<AccountOnly>('PATCH', '/account', patch, token),

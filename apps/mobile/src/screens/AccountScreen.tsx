@@ -3,8 +3,9 @@ import { colors, typography, switchColors } from '../theme';
 import type { AccountSummary, BanterLevel, LoginMethod, ServerInfo } from '@mahjong/protocol';
 import { Coins } from 'lucide-react-native';
 import { LoadFeedback } from '../components/LoadFeedback';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { clearLobbyPreferences } from '../settings';
 import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
 import { AboutSheet } from './AboutSheet';
@@ -48,6 +49,14 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
   const [message, setMessage] = useState<string | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[] | null>(null);
   const [linkingPhone, setLinkingPhone] = useState(false);
+  const [exit, setExit] = useState<'logout' | 'switchAccount' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -76,14 +85,23 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
     }
   };
 
-  const link = async (method: LoginMethod, credentials: Record<string, unknown> | null) => {
-    if (!credentials) return;
+  const link = async (method: Exclude<LoginMethod, 'guest'>, phone?: { phone: string; code: string }) => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
     setMessage(null);
     try {
-      onAccount((await api.link(token, method, credentials)).account);
+      const credentials = method === 'phone' ? phone : await credentialsFor(method);
+      if (!credentials || !mounted.current) return;
+      const result = await api.link(token, method, credentials);
+      onAccount(result.account);
       setLinkingPhone(false);
     } catch (e) {
-      setMessage(e instanceof ApiError && e.code === 'identityInUse' ? T.linkConflict : errorText(e));
+      setMessage(e instanceof ApiError && e.code === 'identityInUse' ? T.linkConflict
+        : e instanceof ApiError && e.code === 'providerInUse' ? T.providerInUse : errorText(e));
+    } finally {
+      pending.current = false;
+      setBusy(false);
     }
   };
 
@@ -92,18 +110,44 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
   if (aboutOpen) return <AboutSheet china={info.region === 'china'} onClose={() => setAboutOpen(false)} />;
   const linkable = info.loginMethods.filter((m): m is Exclude<LoginMethod, 'guest'> => m !== 'guest' && !account.providers.includes(m));
 
+  const methods = account.providers.filter((p) => account.isGuest || p !== 'guest');
+  const identity = `${account.nickname} · ID ${account.playerId.slice(-8)}`;
+  if (exit) {
+    return (
+      <Sheet title={T[exit]} onClose={() => setExit(null)} width={420}>
+        <Text style={formStyles.label}>{identity}</Text>
+        <Text style={formStyles.hint}>{account.isGuest ? T.guestSignOut : T.signOutHint}</Text>
+        <Btn label={T.returnLogin} onPress={onLogout} />
+        <Btn label={T.cancel} primary onPress={() => setExit(null)} />
+      </Sheet>
+    );
+  }
+
   if (confirmDelete) {
     return (
-      <Sheet title={T.deleteConfirmTitle} onClose={() => setConfirmDelete(false)} width={400}>
+      <Sheet title={T.deleteConfirmTitle} onClose={busy ? undefined : () => setConfirmDelete(false)} width={400}>
+        <Text style={formStyles.label}>{identity}</Text>
+        {message && <Text accessibilityRole="alert" style={formStyles.error}>{message}</Text>}
         <Text style={formStyles.label}>{T.deleteConfirmBody}</Text>
         <View style={formStyles.row}>
-          <Btn label={T.cancel} onPress={() => setConfirmDelete(false)} />
+          <Btn label={T.cancel} disabled={busy} onPress={() => setConfirmDelete(false)} />
           <Btn
             label={T.deleteAccount}
-            danger
+            danger disabled={busy}
             onPress={async () => {
-              await api.deleteAccount(token).catch(() => undefined);
-              onLogout();
+              if (pending.current) return;
+              pending.current = true;
+              setBusy(true);
+              try {
+                await api.deleteAccount(token);
+                clearLobbyPreferences(account.playerId);
+                onLogout();
+              } catch (e) {
+                setMessage(errorText(e));
+              } finally {
+                pending.current = false;
+                setBusy(false);
+              }
             }}
           />
         </View>
@@ -112,7 +156,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
   }
 
   return (
-    <Sheet title={T.account} onClose={onClose} width={620}>
+    <Sheet title={T.account} contentKey={tab} onClose={onClose} width={620}>
       <View style={styles.profile}>
         <Text allowFontScaling={false} style={styles.portrait}>{account.avatar}</Text>
         <View style={styles.entry}>
@@ -170,30 +214,31 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
         <>
           <View style={formStyles.row}>
             <Text style={styles.section}>{account.isGuest ? T.signInMethods : T.linked}</Text>
-            {account.providers.map((p) => (
+            {methods.map((p) => (
               <Text key={p} style={styles.chip}>
                 {T.methodNames[p]}
               </Text>
             ))}
           </View>
-          {account.isGuest && <Text style={formStyles.hint}>{T.linkHint}</Text>}
+          <Text style={formStyles.label}>ID {account.playerId.slice(-8)}</Text>
+          <Text style={formStyles.hint}>{account.isGuest ? T.linkHint : T.linkedHint}</Text>
           {linkable.length > 0 && (
             <View style={formStyles.row}>
               {linkable.map((m) => (
                 <Btn
                   key={m}
                   label={`${T.link} ${T.methodNames[m]}`}
-                  onPress={() =>
-                    m === 'phone' ? setLinkingPhone(true) : credentialsFor(m).then((c) => link(m, c), (e) => setMessage(errorText(e)))
-                  }
+                  disabled={busy}
+                  onPress={() => m === 'phone' ? setLinkingPhone(true) : void link(m)}
                 />
               ))}
             </View>
           )}
-          {linkingPhone && <PhoneLogin busy={false} onSubmit={(phone, code) => link('phone', { phone, code })} onError={setMessage} />}
+          {linkingPhone && linkable.includes('phone') && <PhoneLogin busy={busy} onSubmit={(phone, code) => link('phone', { phone, code })} onError={setMessage} />}
           <View style={styles.actions}>
-            <Btn label={T.logout} onPress={onLogout} />
-            <Btn label={T.deleteAccount} danger onPress={() => setConfirmDelete(true)} />
+            <Btn label={T.switchAccount} disabled={busy} onPress={() => setExit('switchAccount')} />
+            <Btn label={T.logout} disabled={busy} onPress={() => setExit('logout')} />
+            <Btn label={T.deleteAccount} danger disabled={busy} onPress={() => { setMessage(null); setConfirmDelete(true); }} />
           </View>
         </>
       ) : (
