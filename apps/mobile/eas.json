@@ -12,31 +12,55 @@
       "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_SERVER_URL": "http://192.168.1.20:8787" }
+      "env": {
+        "EXPO_PUBLIC_REGION": "global"
+      },
+      "environment": "development"
+    },
+    "development-china": {
+      "extends": "development",
+      "env": {
+        "EXPO_PUBLIC_REGION": "china"
+      }
     },
     "preview": {
       "extends": "base",
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_SERVER_URL": "https://staging.example.com" }
+      "env": {
+        "EXPO_PUBLIC_REGION": "global"
+      },
+      "environment": "preview"
+    },
+    "preview-china": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_REGION": "china"
+      }
     },
     "production": {
       "extends": "base",
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_SERVER_URL": "https://api.example.com" }
+      "env": {
+        "EXPO_PUBLIC_REGION": "global"
+      },
+      "environment": "production"
     },
     "production-china": {
       "extends": "production",
       "env": {
         "EXPO_PUBLIC_REGION": "china",
-        "EXPO_PUBLIC_SERVER_URL": "https://api.example.cn",
         "EXPO_PUBLIC_AGE_RATING": "16+"
       }
     }
   },
   "submit": {
     "production": {
-      "ios": { "ascAppId": "REPLACE_ME" },
-      "android": { "track": "internal" }
+      "ios": {
+        "ascAppId": "REPLACE_ME"
+      },
+      "android": {
+        "track": "internal"
+      }
     }
   }
 }

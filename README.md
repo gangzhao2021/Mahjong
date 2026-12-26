@@ -82,7 +82,7 @@ pnpm admin:build
 | `TRUST_PROXY=1` | 部署在反向代理后面时设置，后台 IP 白名单才能拿到真实 IP |
 | `WEB_CLIENT_URL` | 网页版客户端的地址（可选）。设置后，好友房邀请页 `/join/房号` 会多一个「在网页里玩」按钮 |
 
-客户端：`EXPO_PUBLIC_SERVER_URL`，以及 Google 登录用的 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`、`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`、`EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME`。
+客户端使用 `EXPO_PUBLIC_SERVER_URL`，国内版优先读取 `EXPO_PUBLIC_CHINA_SERVER_URL`。按[登录联调说明](docs/device-testing.md#登录联调)配置两端后，运行 `pnpm auth:check global` 或 `pnpm auth:check china` 检查对应环境。
 
 ### AI 对话用的大模型
 
@@ -226,6 +226,6 @@ pnpm ai:bench 4000 expert:intermediate
 - 一台服务端进程管理所有牌局；多实例部署需要按玩家分配到固定实例（牌局检查点按玩家存储，换实例后可以恢复）。
 - AI 记忆的摘要是中文（只给大模型看，不展示给玩家）。
 - 音效、音乐和应用图标都是程序生成的占位素材，上架前要换成正式设计。
-- 还没有原生编译过，也没在 iOS 和 Android 真机上跑过（见 docs/device-testing.md）。CI 只检查三个平台的 JS 打包。
-- `app.json` 里的 bundle ID `com.example.mahjong`（国内版自动加 `.cn`，可用 `APP_ID` 覆盖）和 `eas.json` 里的服务器地址是占位，上架前要改。
+- CI 检查三个平台的 JS 打包。iOS 和 Android 原生开发包的真机联调步骤见 [device-testing.md](docs/device-testing.md)。
+- `app.json` 的默认包名仅用于开发。在 EAS 的预览和生产环境配置正式包名和对应的 HTTPS 服务地址。
 - 国内版专用性格提示词（`config/personalities.china.json`）和监护人同意流程需要法务或发行方审核。
