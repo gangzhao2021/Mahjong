@@ -7,6 +7,7 @@ type FinishedTable = Pick<TableSnapshot, 'stake' | 'handsPerGame'> & {
 /** Rebuild the table from the confirmed game, even after a restart or a rejected start. */
 export function nextGameOptions({ stake, handsPerGame, view }: FinishedTable, last: GameOptions, practiceAiLevel: AiLevel | null): GameOptions {
   if (stake.kind === 'private') {
+    const level = stake.aiLevel === undefined && last.private ? last.aiLevel : stake.aiLevel;
     const { huanSanZhang, maxFan, selfDrawBonus, callTransfer, xueliu, enabledPatterns } = view.ruleSet;
     const { menQing, zhongZhang, ...patterns } = enabledPatterns;
     return {
@@ -18,8 +19,7 @@ export function nextGameOptions({ stake, handsPerGame, view }: FinishedTable, la
           menQingZhongZhang: !!menQing && !!zhongZhang,
         },
       },
-      // The snapshot does not include a private practice room's AI selection.
-      ...(stake.baseScore === 0 && last.private && last.aiLevel ? { aiLevel: last.aiLevel } : {}),
+      ...(stake.baseScore === 0 && level ? { aiLevel: level } : {}),
     };
   }
   if (stake.kind !== 'public' || !stake.tableId) return last;

@@ -18,7 +18,7 @@ export interface FriendActions {
   join(code: string): void;
   leave(): void;
   /** `fillWithAi: false` plays with just the friends present (两房). */
-  start(fillWithAi: boolean): void;
+  start(fillWithAi: boolean, memberIds: string[]): void;
 }
 
 /** Before joining: create a room, or type a friend's room number. */
@@ -63,7 +63,7 @@ export function FriendRoomEntrySheet({ interrupted, maxHands, actions, onClose }
 }
 
 /** The waiting room: the number to share, who is in, and (for the host) the start button. */
-export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo; myId: string; actions: FriendActions }) {
+export function WaitingRoomSheet({ busy, room, myId, actions }: { busy: boolean; room: FriendRoomInfo; myId: string; actions: FriendActions }) {
   const isHost = room.members.find((m) => m.playerId === myId)?.isHost ?? false;
   const [shareNote, setShareNote] = useState<string | null>(null);
   const share = async () => {
@@ -73,6 +73,8 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
   const seats = Array.from({ length: room.maxPlayers }, (_, i) => room.members[i] ?? null);
   const { height, width, fontScale } = useWindowDimensions();
   const compact = height < 430 && width >= 480 && fontScale < 1.35;
+  const memberIds = room.members.map((m) => m.playerId);
+  const hostAway = room.members.some((m) => m.isHost && !m.online);
   const start = (
     <View style={[styles.buttons, compact && styles.inline]}>
       {isHost && room.members.length < 2 ? (
@@ -80,19 +82,19 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
       ) : isHost && room.members.length < room.maxPlayers ? (
         <>
           {/* Not a full table: fill with AI, or play just the friends present (两房) */}
-          <Btn label={T.friend.startWithAi} onPress={() => actions.start(true)} />
-          <Btn label={T.friend.startJustUs(room.members.length)} primary onPress={() => actions.start(false)} />
+          <Btn label={T.friend.startWithAi} disabled={busy} onPress={() => actions.start(true, memberIds)} />
+          <Btn label={T.friend.startJustUs(room.members.length)} primary disabled={busy} onPress={() => actions.start(false, memberIds)} />
         </>
       ) : isHost ? (
-        <Btn label={T.friend.start} primary onPress={() => actions.start(true)} />
+        <Btn label={T.friend.start} primary disabled={busy} onPress={() => actions.start(true, memberIds)} />
       ) : (
-        <Text style={styles.waiting}>{T.friend.waitingHost}</Text>
+        <Text style={styles.waiting}>{hostAway ? T.friend.hostAway : T.friend.waitingHost}</Text>
       )}
     </View>
   );
   return (
     <Sheet title={T.friend.waitingTitle} width={480} footer={start}
-      headerAction={<Btn label={T.friend.leave} onPress={actions.leave} />}>
+      headerAction={<Btn label={T.friend.leave} disabled={busy} onPress={actions.leave} />}>
       <View style={[styles.codeBox, compact && styles.inline]}>
         <Text style={styles.codeLabel}>{T.friend.roomNumber}</Text>
         <Text style={styles.codeBig} selectable accessibilityLabel={room.code.split('').join(' ')} adjustsFontSizeToFit numberOfLines={1}>
@@ -106,6 +108,9 @@ export function WaitingRoomSheet({ room, myId, actions }: { room: FriendRoomInfo
         {room.members.length} / {room.maxPlayers} · {T.friend.rules(room.handsPerGame, T.modeName(room.xueliu))}
         {room.members.length < room.maxPlayers && room.aiLevel ? ` · ${T.aiDifficulty} ${T.aiLevels[room.aiLevel]}` : ''}
       </Text>
+      {isHost && room.members.some((m) => !m.online) && (
+        <Text accessibilityLiveRegion="polite" style={formStyles.hint}>{T.friend.offlineStart}</Text>
+      )}
       <View style={styles.members}>
         {seats.map((m, i) => (
           <View key={i} style={[styles.member, compact && styles.smallMember, !m && styles.empty]}>

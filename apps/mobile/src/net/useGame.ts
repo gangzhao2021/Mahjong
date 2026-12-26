@@ -93,7 +93,7 @@ export interface GameApi extends GameState {
   createFriendRoom(handsPerGame: number, xueliu: boolean, aiLevel: AiLevel | null): void;
   joinFriendRoom(code: string): void;
   leaveFriendRoom(): void;
-  startFriendRoom(fillWithAi: boolean): void;
+  startFriendRoom(fillWithAi: boolean, memberIds: string[]): void;
   skipToResults(): void;
   nextHand(): void;
   leaveGame(): void;
@@ -286,7 +286,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
     createFriendRoom: useCallback((handsPerGame, xueliu, aiLevel) => send({ type: 'createFriendRoom', handsPerGame, xueliu, ...(aiLevel ? { aiLevel } : {}) }), [send]),
     joinFriendRoom: useCallback((code) => send({ type: 'joinFriendRoom', code }), [send]),
     leaveFriendRoom: useCallback(() => send({ type: 'leaveFriendRoom' }), [send]),
-    startFriendRoom: useCallback((fillWithAi) => send({ type: 'startFriendRoom', fillWithAi }), [send]),
+    startFriendRoom: useCallback((fillWithAi, memberIds) => send({ type: 'startFriendRoom', fillWithAi, memberIds }), [send]),
     skipToResults: useCallback(() => sendForView({ type: 'skipToResults' }), [sendForView]),
     nextHand: useCallback(() => sendForView({ type: 'nextHand' }), [sendForView]),
     leaveGame: useCallback(() => send({ type: 'leaveGame' }), [send]),

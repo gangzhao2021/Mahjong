@@ -190,3 +190,16 @@ it('locks auto-play and fast-forward until a matching snapshot even at the same 
   ws.receive({ type: 'table', table: { fastForward: true } });
   expect(hooks.waiting).toHaveBeenLastCalledWith(false);
 });
+
+it('keeps a join locked across the old room exit and ignores duplicate taps', () => {
+  const socket = sockets[0];
+  socket.onopen();
+  socket.receive({ ...welcome, inGame: false });
+  const join = { type: 'joinFriendRoom', code: '123456' } as const;
+  session.send(join);
+  socket.receive({ type: 'friendRoom', room: null });
+  session.send(join);
+  expect(socket.sent.filter((m) => m.type === join.type)).toHaveLength(1);
+  socket.receive({ type: 'friendRoom', room: { code: join.code } });
+  expect(hooks.waiting).toHaveBeenLastCalledWith(false);
+});

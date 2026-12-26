@@ -15,6 +15,8 @@ export type AiLevel = 'beginner' | 'intermediate' | 'expert';
 export const AI_LEVELS: readonly AiLevel[] = ['beginner', 'intermediate', 'expert'];
 
 export interface SeatInfo {
+  /** Current state of a human at a friends' table. */
+  presence?: 'offline' | 'ready' | 'auto' | 'playing';
   /** Nobody sits here (a two- or three-player friends' table). */
   empty?: boolean;
   seat: Seat;
@@ -149,6 +151,8 @@ export interface PrivateRules {
 }
 
 export interface StakeInfo {
+  /** Private practice selection. Null means mixed, absent on older servers. */
+  aiLevel?: AiLevel | null;
   /** 'friend': real friends at one table (points only, no coins, unranked). */
   kind: 'public' | 'private' | 'friend';
   tableId?: string;
@@ -178,6 +182,7 @@ export type FriendRoomRejection =
   /** The player is in a game right now. */
   | 'inGame'
   | 'notHost'
+  | 'roomChanged'
   /** Starting needs at least one friend. */
   | 'needFriend'
   /** A member may not play right now (play limits, real-name check); `detail` names them. */
@@ -317,6 +322,7 @@ export interface TimerInfo {
 }
 
 export interface TableSnapshot {
+  waitingForPlayers?: boolean;
   gameId: string;
   /** Index of the hand being played (0-based). */
   handIndex: number;
@@ -370,7 +376,7 @@ export type ClientMessage =
   | { type: 'joinFriendRoom'; code: string }
   | { type: 'leaveFriendRoom' }
   /** `fillWithAi: false` plays with just the friends present (三人两房 / 二人两房). */
-  | { type: 'startFriendRoom'; fillWithAi?: boolean }
+  | { type: 'startFriendRoom'; fillWithAi?: boolean; memberIds?: string[] }
   /** Quick pace: AI players move with little thinking time (a player setting). */
   | { type: 'setFastPace'; on: boolean }
   | { type: 'skipToResults' }

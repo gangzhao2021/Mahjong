@@ -117,7 +117,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
 
   // Selections only make sense for the hand they were made on.
   const decision = `${table.gameId}:${table.handIndex}:${view.version}`;
-  const locked = game.waiting || game.status !== 'online';
+  const locked = !!table.waitingForPlayers || game.waiting || game.status !== 'online';
   // Other seats may submit swaps while I am editing mine. Discards belong to one turn only.
   const handKey = view.phase === 'swap' ? `${table.handIndex}:swap:${(me.hand ?? []).join(',')}` : decision;
   // Swap three starts with the expert's pick already selected; the player can confirm or change it.
@@ -374,7 +374,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
               </Text>
               <Text style={styles.handInfo}>
                 {tableName(table.stake)}
-                {table.stake.inviteCode ? ` ${T.inviteCode} ${table.stake.inviteCode}` : ''} · {table.stake.multiplier ? T.baseScoreN(table.stake.baseScore) : T.noCoins}
+                {table.stake.kind === 'friend' && table.stake.inviteCode ? ` ${T.inviteCode} ${table.stake.inviteCode}` : ''} · {table.stake.multiplier ? T.baseScoreN(table.stake.baseScore) : T.noCoins}
               </Text>
               {table.stake.multiplier > 0 && <Text style={styles.coinLine}>{T.gameCoins(gameCoins)}</Text>}
             </View>
@@ -448,7 +448,9 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
               {tipId && <CoachTip key={tipId} id={tipId} river={view.ruleSet.xueliu}
                 right={fan && !portrait && !inlineClaims ? fan.width + 8 : 0} bottom={fan && portrait ? fan.height + 8 : 0} />}
               {!table.autoPlay && <TimeoutWarning />}
-              {!table.autoPlay && (
+              {table.waitingForPlayers ? (
+                <View style={styles.banner}><Text accessibilityLiveRegion="polite" style={styles.bannerText}>{T.friend.restoring}</Text></View>
+              ) : !table.autoPlay && (
                 <ActionBar
                   locked={locked}
                   inlineClaims={inlineClaims}
@@ -462,7 +464,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
                 />
               )}
               {/* Takes the action buttons' place while auto-playing, beside the waits rather than over them. Once I've won at 血战 the hand goes on without me, so 托管 no longer matters (and the skip button takes that spot) */}
-              {table.autoPlay && !(iWon && !view.ruleSet.xueliu) && (
+              {!table.waitingForPlayers && table.autoPlay && !(iWon && !view.ruleSet.xueliu) && (
                 <Pressable accessibilityRole="button" disabled={locked} style={styles.banner} onPress={() => game.setAutoPlay(false)}>
                   <Text style={styles.bannerText}>{T.autoPlayOn}</Text>
                 </Pressable>

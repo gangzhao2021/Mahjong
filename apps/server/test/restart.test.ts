@@ -2,7 +2,7 @@ import type { ServerMessage } from '@mahjong/protocol';
 import { describe, expect, it } from 'vitest';
 import type { ServerConfig } from '../src/config';
 import { openDb } from '../src/db/db';
-import { Client, FAST, isTable, startServer, type TableMsg } from './helpers';
+import { Client, FAST, gameOver, isTable, playAsBot, startServer, type TableMsg } from './helpers';
 
 /** AI seats play instantly; the human seat waits, so the table is stable at the player's decisions. */
 const PATIENT: ServerConfig = {
@@ -14,12 +14,12 @@ const PATIENT: ServerConfig = {
 const myTurn = (m: ServerMessage): m is TableMsg => isTable(m) && Object.keys(m.table.view.legal).length > 0;
 
 describe('server restart (games in progress survive)', () => {
-  it('restores the table exactly and lets the player continue', async () => {
+  it.each([0, 1])('restores the table and continues at base %i', async (baseScore) => {
     const db = await openDb({ dataDir: null });
     const first = await startServer(PATIENT, { db });
     const c1 = await Client.connect(first);
     await c1.hello('restart-device');
-    c1.send({ type: 'startGame', options: { private: { handsPerGame: 2, baseScore: 1 } } });
+    c1.send({ type: 'startGame', options: { private: { handsPerGame: 2, baseScore }, ...(baseScore ? {} : { aiLevel: 'expert' as const }) } });
     await c1.next(myTurn);
     await new Promise((r) => setTimeout(r, 200)); // AI seats finish their moves
     const before = c1.messages.filter(isTable).at(-1)!.table;
@@ -33,6 +33,8 @@ describe('server restart (games in progress survive)', () => {
     expect(after.gameId).toBe(before.gameId);
     expect(after.view).toEqual(before.view);
     expect(after.seats).toEqual(before.seats);
+    expect(after.stake.aiLevel).toBe(baseScore ? undefined : 'expert');
+    if (!baseScore) expect(after.seats.filter((s) => !s.isHuman).map((s) => s.skill)).toEqual(['expert', 'expert', 'expert']);
 
     // Play goes on from where it stopped.
     const legal = after.view.legal;
@@ -70,6 +72,38 @@ describe('server restart (games in progress survive)', () => {
     await db.close();
   });
 
+  it('keeps the new private checkpoint when the last friend closes the old result', async () => {
+    const db = await openDb({ dataDir: null });
+    const first = await startServer(PATIENT, { db });
+    const host = await Client.connect(first);
+    const guest = await Client.connect(first);
+    await host.hello('switch-host');
+    await guest.hello('switch-guest');
+    host.send({ type: 'createFriendRoom', handsPerGame: 1 });
+    const created = await host.next((m): m is Extract<ServerMessage, { type: 'friendRoom' }> => m.type === 'friendRoom' && !!m.room);
+    guest.send({ type: 'joinFriendRoom', code: created.room!.code });
+    await host.next((m): m is ServerMessage => m.type === 'friendRoom' && m.room?.members.length === 2);
+    playAsBot(host);
+    playAsBot(guest);
+    host.send({ type: 'startFriendRoom', fillWithAi: false });
+    await Promise.all([host.next(gameOver), guest.next(gameOver)]);
+    host.onMessage = null;
+    host.send({ type: 'leaveGame' });
+    await host.next((m): m is ServerMessage => m.type === 'left');
+    host.send({ type: 'startGame', options: { private: { baseScore: 0, handsPerGame: 1 }, aiLevel: 'beginner' } });
+    const current = (await host.next(myTurn)).table;
+    guest.send({ type: 'leaveGame' });
+    await guest.next((m): m is ServerMessage => m.type === 'left');
+    await first.close();
+
+    const second = await startServer(PATIENT, { db });
+    const resumed = await Client.connect(second);
+    expect((await resumed.hello('switch-host')).inGame).toBe(true);
+    expect((await resumed.next(isTable)).table).toMatchObject({ gameId: current.gameId, stake: { aiLevel: 'beginner' } });
+    await second.close();
+    await db.close();
+  });
+
   it('brings a friend room back with every player in their own seat', async () => {
     const db = await openDb({ dataDir: null });
     const first = await startServer(PATIENT, { db });
@@ -92,10 +126,18 @@ describe('server restart (games in progress survive)', () => {
     const second = await startServer(PATIENT, { db });
     const h2 = await Client.connect(second);
     expect((await h2.hello('restart-host')).inGame).toBe(true);
+    const paused = (await h2.next(isTable)).table;
+    expect(paused.waitingForPlayers).toBe(true);
+    expect(paused.seats[1].presence).toBe('offline');
+    h2.send({ type: 'setAutoPlay', on: true });
+    await h2.next((m): m is ServerMessage => m.type === 'error' && m.code === 'illegalAction');
     const f2 = await Client.connect(second);
     expect((await f2.hello('restart-friend')).inGame).toBe(true);
     const hostAfter = (await h2.next(isTable)).table;
     const friendAfter = (await f2.next(isTable)).table;
+    expect(hostAfter.waitingForPlayers).toBeFalsy();
+    expect(hostAfter.autoPlay).toBe(false);
+    expect(hostAfter.seats[1].presence).toBe('playing');
     expect(hostAfter.gameId).toBe(hostBefore.gameId);
     expect(friendAfter.gameId).toBe(hostBefore.gameId);
     expect([hostAfter.mySeat, friendAfter.mySeat]).toEqual([hostBefore.mySeat, friendBefore.mySeat]);

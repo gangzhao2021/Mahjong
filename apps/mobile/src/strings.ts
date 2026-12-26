@@ -5,7 +5,7 @@
  * root remounts its tree when the language changes.
  */
 import type { Pattern, Suit } from '@mahjong/engine';
-import type { ErrorCode } from '@mahjong/protocol';
+import type { ErrorCode, SeatInfo } from '@mahjong/protocol';
 
 export type Locale = 'zh' | 'en';
 
@@ -257,6 +257,10 @@ const zh = {
     openSeat: '空座',
     host: '房主',
     offline: '离线',
+    ready: '已准备',
+    restoring: '等待其他玩家重连…',
+    offlineStart: '开局后，离线玩家将由系统托管',
+    hostAway: '房主离线，等待重连…',
     rules: (hands: number, mode: string) => `${mode} · ${formatNumber(hands)} 局 · 只算分`,
     leave: '离开房间',
     start: '开始游戏',
@@ -276,6 +280,7 @@ const zh = {
       full: '房间已经坐满了',
       inGame: '你正在牌局中，先打完这一场',
       notHost: '只有房主能开始',
+      roomChanged: '成员有变化，请核对座位后重新开始',
       needFriend: '至少要有一位朋友加入才能开始',
       blocked: (name: string) => `${name} 现在不能开始游戏（游戏时间限制或实名认证）`,
     } as Record<string, string | ((name: string) => string)>,
@@ -515,7 +520,7 @@ const zh = {
   minCoinsN: (n: number) => `准入 ${formatNumber(n)}`,
   noCoins: '不结算金币',
   privateRoom: '私人房',
-  privateRoomHint: '免费创建，自定义底分、局数和规则',
+  privateRoomHint: '单人对 AI，自定义底分、局数和规则',
   privateCreate: '开房',
   inviteCode: '房号',
   maxBaseHint: (n: number) => `底分最高 ${formatNumber(n)}，填 0 不结算金币`,
@@ -781,7 +786,11 @@ const en: Strings = {
     shareHint: 'Invite friends with a link or this room number',
     openSeat: 'Open seat',
     host: 'Host',
-    offline: 'offline',
+    offline: 'Offline',
+    ready: 'Ready',
+    restoring: 'Waiting for players to reconnect…',
+    offlineStart: 'Offline players will start on auto-play.',
+    hostAway: 'Waiting for the host to reconnect…',
     rules: (hands: number, mode: string) => `${mode} · ${formatNumber(hands)} ${plural(hands, 'hand')} · points only`,
     leave: 'Leave room',
     start: 'Start',
@@ -801,6 +810,7 @@ Tap to join: ${url}`,
       full: 'That room is full',
       inGame: "You're in a game: finish it first",
       notHost: 'Only the host can start',
+      roomChanged: 'Players changed. Check the seats and start again.',
       needFriend: 'At least one friend has to join first',
       blocked: (name: string) => `${name} can't play right now (play-time limit or real-name check)`,
     } as Record<string, string | ((name: string) => string)>,
@@ -1037,7 +1047,7 @@ Tap to join: ${url}`,
   minCoinsN: (n: number) => `Min ${formatNumber(n)}`,
   noCoins: 'No coins at stake',
   privateRoom: 'Private room',
-  privateRoomHint: 'Free to create: choose base score, hands and rules',
+  privateRoomHint: 'Solo vs AI · Choose stakes, hands and rules',
   privateCreate: 'Create',
   inviteCode: 'Room',
   maxBaseHint: (n: number) => `Base score up to ${formatNumber(n)}. Enter 0 to play without coins`,
@@ -1200,3 +1210,9 @@ export function tableName(stake: { kind?: string; tableId?: string; id?: string;
 /** Text that has both languages inline (tutorial scripts). */
 export type Bilingual = { zh: string; en: string };
 export const tr = (text: Bilingual): string => text[current];
+
+export function seatStatus({ presence }: SeatInfo): string {
+  if (presence === 'offline') return T.friend.offline;
+  if (presence === 'ready') return T.friend.ready;
+  return presence === 'auto' ? T.autoPlay : '';
+}

@@ -64,9 +64,9 @@ export class HandHistory implements HandLogStore {
       await this.db.query<{ best: number | null }>(
         `SELECT max((w->>'fan')::int) AS best
          FROM hand_history, jsonb_array_elements(log->'result'->'wins') AS w
-         WHERE player_id = $1 AND (w->>'seat')::int = (
+         WHERE player_id = $1 AND (w->>'seat')::int = COALESCE((log->>'mySeat')::int, (
            SELECT (s->>'seat')::int FROM jsonb_array_elements(log->'seats') AS s WHERE (s->>'isHuman')::boolean LIMIT 1
-         )`,
+         ))`,
         [playerId],
       )
     )[0]?.best;
@@ -96,7 +96,7 @@ function parse(log: HandLog | string): HandLog {
 }
 
 function humanSeat(log: HandLog): Seat {
-  return log.seats.find((s) => s.isHuman)?.seat ?? 0;
+  return log.mySeat ?? log.seats.find((s) => s.isHuman)?.seat ?? 0;
 }
 
 function summarize(log: HandLog): HandHistoryEntry {

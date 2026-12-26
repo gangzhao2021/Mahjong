@@ -29,7 +29,7 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { RealNameScreen } from './src/screens/RealNameScreen';
 import { loadTutorialProgress, TutorialScreen } from './src/tutorial/TutorialScreen';
 import { changeLocale, chinaBuild } from './src/i18n';
-import { getLocale, T } from './src/strings';
+import { formatDelta, getLocale, T } from './src/strings';
 
 /** Development only: `?tiles` on web shows every tile face. */
 const SHOW_TILE_GALLERY = __DEV__ && typeof window !== 'undefined' && !!window.location?.search?.includes('tiles');
@@ -128,7 +128,7 @@ function Main() {
   // An invite link (app or ?room= on the web) joins that friend room once signed in and not mid-game.
   const invite = usePendingInvite();
   const { joinFriendRoom } = game;
-  const canJoin = !!game.account && game.status === 'online' && !game.table;
+  const canJoin = !game.waiting && !!game.account && game.status === 'online' && !game.table;
   useEffect(() => {
     if (!invite.code || !canJoin) return;
     joinFriendRoom(invite.code);
@@ -226,6 +226,7 @@ function Main() {
   } else {
     screen = (
       <LobbyScreen
+        key={game.friendRoom?.code ?? 'lobby'}
         info={info}
         token={token}
         account={game.account!}
@@ -278,7 +279,12 @@ function Main() {
       {game.pendingResult && !game.table && (
         <Sheet title={T.gameResult} width={400}>
           <Text>{T.awayResult}</Text>
-          <Text style={styles.big}>{T.gameCoins(game.pendingResult.coinChange)}</Text>
+          {game.pendingResult.seats.filter((s) => !s.empty).map((s) => (
+            <Text key={s.seat} style={s.seat === game.pendingResult!.mySeat ? styles.big : undefined}>
+              {s.name}{s.seat === game.pendingResult!.mySeat ? T.me : ''} · {formatDelta(game.pendingResult!.totals[s.seat])}
+            </Text>
+          ))}
+          {game.pendingResult.stake.multiplier > 0 && <Text style={styles.big}>{T.gameCoins(game.pendingResult.coinChange)}</Text>}
           <Btn label={T.ok} primary onPress={game.dismissPendingResult} />
         </Sheet>
       )}

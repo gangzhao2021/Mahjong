@@ -98,6 +98,7 @@ type Source = HandLog['sources'][number];
 
 /** Everything needed to rebuild a room after a server restart (engine state is plain data). */
 export interface RoomCheckpoint {
+  readySeats?: Seat[];
   gameId: string;
   humanSeat: Seat;
   ai: { characterId: string; skill: SkillLevel }[];
@@ -224,6 +225,7 @@ export class Room {
       this.hand = r.hand;
       this.handIndex = r.hand.phase === 'ended' ? r.game.handIndex - 1 : r.game.handIndex;
       this.log = r.log;
+      for (const h of this.humans) h.ready = r.readySeats?.includes(h.seat) ?? false;
       this.stateOf(this.humanSeat).autoPlay = r.autoPlay;
       for (const g of r.guests ?? []) if (this.humans.some((h) => h.seat === g.seat)) this.stateOf(g.seat).autoPlay = g.autoPlay;
       this.coinChange = opts.coinChange ?? 0;
@@ -239,6 +241,7 @@ export class Room {
       game: this.game,
       hand: this.hand,
       log: this.log,
+      readySeats: this.humans.filter((h) => h.ready).map((h) => h.seat),
       autoPlay: this.stateOf(this.humanSeat).autoPlay,
       chat: this.talk.savedChat,
       guests: this.humans.filter((h) => h.seat !== this.humanSeat).map((h) => ({ seat: h.seat, playerId: h.ctrl.playerId, autoPlay: h.autoPlay })),
@@ -328,6 +331,10 @@ export class Room {
     return Promise.all([...this.talk.pending]);
   }
 
+  get waitingForPlayers(): boolean {
+    return this.multiplayer && this.paused;
+  }
+
   get isClosed(): boolean {
     return this.closed;
   }
@@ -340,6 +347,9 @@ export class Room {
   start(socket?: WebSocket, guestSockets: Map<Seat, WebSocket> = new Map()): void {
     if (socket) this.human.attach(socket);
     for (const [seat, s] of guestSockets) this.stateOf(seat).ctrl.attach(s);
+    if (this.multiplayer) {
+      for (const h of this.humans) if (!h.ctrl.connected) h.autoPlay = true;
+    }
     this.beginHand();
   }
 
@@ -354,7 +364,13 @@ export class Room {
     // After a restart a friend room waits for everyone (or the grace period) before play goes on;
     // whoever is back already sees the table.
     if (this.humans.every((x) => x.ctrl.connected)) this.unpause();
-    else h.ctrl.send({ type: 'table', table: this.snapshotFor(seat), events: [] });
+    else this.broadcastPaused();
+  }
+
+  private broadcastPaused(): void {
+    for (const h of this.humans) {
+      if (h.ctrl.connected) h.ctrl.send({ type: 'table', table: this.snapshotFor(h.seat), events: [] });
+    }
   }
 
   attached(socket: WebSocket, seat: Seat): boolean {
@@ -367,7 +383,11 @@ export class Room {
       if (!h.ctrl.holds(socket)) continue;
       h.ctrl.detach(socket);
       // PRD §14.1: a disconnected player's seat is auto-played until they return.
-      if (this.closed || this.paused) continue;
+      if (this.closed) continue;
+      if (this.paused) {
+        if (this.multiplayer) this.broadcastPaused();
+        continue;
+      }
       // Without a viewer, unattended play can finish a hand before the client's
       // first retry (1 s). Give a lost solo connection a brief chance to return.
       // Explicit leave, skip-to-results and tables with friends keep their pace.
@@ -376,7 +396,8 @@ export class Room {
         for (const seat of this.seats) if (seat instanceof AiSeat) seat.reset();
         this.resume(3000);
       }
-      this.setAutoPlay(true, h.seat);
+      if (h.autoPlay) this.publish([]);
+      else this.setAutoPlay(true, h.seat);
     }
   }
 
@@ -414,16 +435,19 @@ export class Room {
   /** In a friend room the next hand starts once every attending player is ready (or the timer runs out). */
   nextHand(seat: Seat = this.humanSeat): void {
     if (this.hand.phase !== 'ended' || isGameOver(this.game)) return;
+    if (this.stateOf(seat).ready) return;
     this.stateOf(seat).ready = true;
-    const waiting = this.humans.some((h) => !h.ready && h.ctrl.connected && !h.autoPlay);
-    if (waiting) return void this.publish([]);
-    this.beginHand();
+    this.publish([]);
   }
 
   /** Leaving never voids settlement: the seat is auto-played to the end (PRD §14.1). */
   leave(seat: Seat = this.humanSeat): void {
     this.stateOf(seat).ctrl.detach();
     if (this.gameOver && !this.anyoneWatching) this.close();
+    else if (this.waitingForPlayers) {
+      this.stateOf(seat).autoPlay = true;
+      this.broadcastPaused();
+    } else if (this.stateOf(seat).autoPlay) this.publish([]);
     else this.setAutoPlay(true, seat);
   }
 
@@ -485,6 +509,7 @@ export class Room {
     this.hand = startHand(this.game, this.opts.handSeed());
     this.handIndex = this.game.handIndex;
     this.fastForward = false;
+    this.clearTimers();
     for (const h of this.humans) h.ready = false;
     this.log = {
       gameId: this.id,
@@ -524,6 +549,12 @@ export class Room {
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
     }
+    // A replacement draw after a kong can start another discard decision immediately.
+    const actor = this.humans.find((h) => h.seat === action.seat);
+    if (actor?.timer) {
+      actor.timer.cancel();
+      actor.timer = null;
+    }
     this.log.actions.push(action);
     this.log.sources.push(source);
 
@@ -533,7 +564,7 @@ export class Room {
       this.log.endedAt = new Date().toISOString();
       // Every real player gets the hand in their own history.
       for (const h of this.humans) {
-        const log = h.seat === this.humanSeat ? this.log : { ...this.log, playerId: h.ctrl.playerId };
+        const log = { ...this.log, playerId: h.ctrl.playerId, mySeat: h.seat };
         void this.opts.store.save(log).catch((err) => console.error('Failed to save hand log', err));
       }
     }
@@ -547,6 +578,11 @@ export class Room {
 
   private publish(events: GameEvent[]): void {
     if (this.closed || this.paused) return;
+    // A disconnect or switching to auto-play can release the last waiting seat.
+    if (this.hand.phase === 'ended' && !this.gameOver && this.humans.some((h) => h.ready) &&
+        this.humans.every((h) => h.ready || h.autoPlay || !h.ctrl.connected)) {
+      return this.beginHand();
+    }
     this.opts.onChange?.(this);
     this.scheduleHumans();
     for (const seat of SEATS) {
@@ -562,6 +598,8 @@ export class Room {
 
   /** Sets every real player's timer (a countdown or an auto-play move), and the table's next-hand timer. */
   private scheduleHumans(): void {
+    const previous = this.nextHandTimer?.info;
+    const decisions = this.humans.map((h) => h.timer?.info);
     this.clearTimers();
     const { timers } = this.opts.config;
 
@@ -572,8 +610,8 @@ export class Room {
       }
       const attended = this.humans.some((h) => h.ctrl.connected && !h.autoPlay);
       const ms = attended ? timers.nextHandMs : timers.nextHandAutoPlayMs;
-      const deadline = Date.now() + ms;
-      const cancel = this.delay(ms, () => {
+      const deadline = previous?.durationMs === ms ? previous.deadline : Date.now() + ms;
+      const cancel = this.delay(Math.max(0, deadline - Date.now()), () => {
         this.nextHandTimer = null;
         if (this.hand.phase === 'ended' && !isGameOver(this.game)) this.beginHand();
       });
@@ -581,10 +619,10 @@ export class Room {
       return;
     }
 
-    for (const h of this.humans) this.scheduleSeat(h);
+    this.humans.forEach((h, i) => this.scheduleSeat(h, decisions[i]));
   }
 
-  private scheduleSeat(h: HumanState): void {
+  private scheduleSeat(h: HumanState, previous?: TimerInfo | null): void {
     const seat = h.seat;
     const legal = legalActions(this.hand, seat);
     if (!hasDecision(legal)) return;
@@ -612,12 +650,11 @@ export class Room {
       if (h.consecutiveTimeouts >= autoPlayAfter) h.autoPlay = true;
       const action = timeoutAction(viewFor(this.hand, seat), this.opts.rng);
       if (action) this.submit(action, version, 'timeout');
-    });
+    }, previous?.kind === kind ? previous.deadline : undefined);
   }
 
-  private setSeatTimer(h: HumanState, ms: number, kind: TimerKind | null, fn: () => void): void {
-    const deadline = Date.now() + ms;
-    const cancel = this.delay(ms, () => {
+  private setSeatTimer(h: HumanState, ms: number, kind: TimerKind | null, fn: () => void, deadline = Date.now() + ms): void {
+    const cancel = this.delay(Math.max(0, deadline - Date.now()), () => {
       h.timer = null;
       fn();
     });
@@ -659,7 +696,13 @@ export class Room {
       handIndex: this.handIndex,
       handsPerGame: this.game.config.ruleSet.handsPerGame,
       mySeat: seat,
-      seats: this.seats.map((s) => s.info),
+      ...(this.waitingForPlayers ? { waitingForPlayers: true } : {}),
+      seats: this.seats.map((s): SeatInfo => {
+        if (!this.multiplayer || !s.info.isHuman) return s.info;
+        const player = this.stateOf(s.info.seat);
+        const presence = !player.ctrl.connected ? 'offline' : player.ready ? 'ready' : player.autoPlay ? 'auto' : 'playing';
+        return { ...s.info, presence };
+      }),
       totals: this.game.totals,
       view: viewFor(this.hand, seat),
       timer,
