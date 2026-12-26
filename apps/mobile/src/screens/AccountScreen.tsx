@@ -16,7 +16,8 @@ import { BanterPicker } from '../components/Chat';
 import { formStyles, Sheet } from '../components/Sheet';
 import { api, ApiError, type LedgerEntry } from '../net/api';
 import { formatDelta, formatNumber, formatDateTime, T } from '../strings';
-import { credentialsFor, errorText, PhoneLogin } from './LoginScreen';
+import { credentialsFor, useLoginMethods } from '../auth/social';
+import { errorText, PhoneLogin } from './LoginScreen';
 
 function ledgerDetail({ type, meta, amount, ref }: LedgerEntry): string {
   if (type === 'achievementReward') {
@@ -51,11 +52,15 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
   const [linkingPhone, setLinkingPhone] = useState(false);
   const [exit, setExit] = useState<'logout' | 'switchAccount' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [smsPending, setSmsPending] = useState(false);
+  const available = useLoginMethods(info.loginMethods);
+  const authorization = useRef<AbortController | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const pending = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; authorization.current?.abort(); };
   }, []);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -91,14 +96,22 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
     setBusy(true);
     setMessage(null);
     try {
-      const credentials = method === 'phone' ? phone : await credentialsFor(method);
-      if (!credentials || !mounted.current) return;
+      setNotice(null);
+      authorization.current = new AbortController();
+      const credentials = method === 'phone' ? phone : await credentialsFor(method, authorization.current.signal);
+      if (!mounted.current) return;
+      if (!credentials) {
+        setNotice(T.login.cancelled);
+        return;
+      }
       const result = await api.link(token, method, credentials);
       onAccount(result.account);
+      setNotice(T.login.bound(T.methodNames[method]));
       setLinkingPhone(false);
     } catch (e) {
       setMessage(e instanceof ApiError && e.code === 'identityInUse' ? T.linkConflict
-        : e instanceof ApiError && e.code === 'providerInUse' ? T.providerInUse : errorText(e));
+        : e instanceof ApiError && e.code === 'providerInUse' ? T.providerInUse : errorText(e, method));
+      if (e instanceof ApiError) return e.code;
     } finally {
       pending.current = false;
       setBusy(false);
@@ -108,7 +121,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
   const sound = useSoundSettings();
   const [aboutOpen, setAboutOpen] = useState(false);
   if (aboutOpen) return <AboutSheet china={info.region === 'china'} onClose={() => setAboutOpen(false)} />;
-  const linkable = info.loginMethods.filter((m): m is Exclude<LoginMethod, 'guest'> => m !== 'guest' && !account.providers.includes(m));
+  const linkable = available.filter((m): m is Exclude<LoginMethod, 'guest'> => m !== 'guest' && !account.providers.includes(m));
 
   const methods = account.providers.filter((p) => account.isGuest || p !== 'guest');
   const identity = `${account.nickname} · ID ${account.playerId.slice(-8)}`;
@@ -171,14 +184,15 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
       </View>
       <Choices role="tab" options={['profile', 'signInMethods', 'history'] as const} value={tab}
         label={key => T[key]} onChange={key => {
-          if (key === tab) return;
+          if (key === tab || busy || smsPending) return;
+          setNotice(null);
           setTab(key);
           setMessage(null);
           setLinkingPhone(false);
           setFailed(false);
           setLedger(null);
         }} />
-      {message && <Text accessibilityRole="alert" style={formStyles.error}>{message}</Text>}
+      {tab !== 'signInMethods' && message && <Text accessibilityRole="alert" style={formStyles.error}>{message}</Text>}
       {tab === 'profile' ? (
         <>
           <Text style={formStyles.hint}>{T.rank.note}</Text>
@@ -221,24 +235,27 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
             ))}
           </View>
           <Text style={formStyles.label}>ID {account.playerId.slice(-8)}</Text>
-          <Text style={formStyles.hint}>{account.isGuest ? T.linkHint : T.linkedHint}</Text>
+          <Text style={formStyles.hint}>{account.isGuest ? (linkable.length ? T.linkHint : T.login.deviceOnly) : T.linkedHint}</Text>
+          {busy && <Text accessibilityLiveRegion="polite" style={formStyles.label}>{T.login.linking}</Text>}
+          {notice && !message && <Text accessibilityLiveRegion="polite" style={formStyles.label}>{notice}</Text>}
           {linkable.length > 0 && (
             <View style={formStyles.row}>
-              {linkable.map((m) => (
+              {linkable.filter((m) => !linkingPhone || !linkable.includes('phone') || m === 'phone').map((m) => (
                 <Btn
                   key={m}
-                  label={`${T.link} ${T.methodNames[m]}`}
-                  disabled={busy}
-                  onPress={() => m === 'phone' ? setLinkingPhone(true) : void link(m)}
+                  label={m === 'phone' && linkingPhone ? T.cancel : `${T.link} ${T.methodNames[m]}`}
+                  disabled={busy || smsPending}
+                  onPress={() => { setNotice(null); setMessage(null); if (m === 'phone') setLinkingPhone(!linkingPhone); else void link(m); }}
                 />
               ))}
             </View>
           )}
-          {linkingPhone && linkable.includes('phone') && <PhoneLogin busy={busy} onSubmit={(phone, code) => link('phone', { phone, code })} onError={setMessage} />}
+          {linkingPhone && linkable.includes('phone') && <PhoneLogin linking onSending={setSmsPending} busy={busy} onSubmit={(phone, code) => link('phone', { phone, code })} onError={(message) => { setNotice(null); setMessage(message); }} />}
+          {message && <Text accessibilityRole="alert" style={formStyles.error}>{message}</Text>}
           <View style={styles.actions}>
-            <Btn label={T.switchAccount} disabled={busy} onPress={() => setExit('switchAccount')} />
-            <Btn label={T.logout} disabled={busy} onPress={() => setExit('logout')} />
-            <Btn label={T.deleteAccount} danger disabled={busy} onPress={() => { setMessage(null); setConfirmDelete(true); }} />
+            <Btn label={T.switchAccount} disabled={busy || smsPending} onPress={() => setExit('switchAccount')} />
+            <Btn label={T.logout} disabled={busy || smsPending} onPress={() => setExit('logout')} />
+            <Btn label={T.deleteAccount} danger disabled={busy || smsPending} onPress={() => { setMessage(null); setConfirmDelete(true); }} />
           </View>
         </>
       ) : (

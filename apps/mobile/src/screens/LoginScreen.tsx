@@ -5,7 +5,8 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { mobileNumber, smsFormat } from '../auth/fields';
-import { appleAvailable, signInWithApple, signInWithGoogle, signInWithWechat, SignInUnavailable } from '../auth/social';
+import { credentialsFor, useLoginMethods } from '../auth/social';
+import { AuthorizationError, SignInUnavailable } from '../auth/authorization';
 import { BookOpen, UserRound } from 'lucide-react-native';
 import { FormInput } from '../components/FormScroll';
 import { Btn } from '../components/ActionBar';
@@ -18,23 +19,13 @@ import { T } from '../strings';
 import { LegalLinks } from './ConsentScreen';
 import { LanguagePicker } from '../components/LanguagePicker';
 
-export function errorText(e: unknown): string {
+export function errorText(e: unknown, method?: LoginMethod): string {
+  if (e instanceof AuthorizationError) return T.login[e.reason];
+  if (e instanceof ApiError && method === 'wechat' && e.code === 'invalidCode') return T.login.failed;
   if (e instanceof GuestStorageError) return T.guestStorageError;
   if (e instanceof SignInUnavailable) return T.login.unavailable;
   if (e instanceof ApiError) return T.loginErrors[e.code] ?? T.loginErrors.serverError;
   return T.loginErrors.serverError;
-}
-
-/** Collects credentials for one method; shared by login and account linking. */
-export async function credentialsFor(method: Exclude<LoginMethod, 'guest' | 'phone'>): Promise<Record<string, unknown> | null> {
-  switch (method) {
-    case 'apple':
-      return signInWithApple();
-    case 'google':
-      return signInWithGoogle();
-    case 'wechat':
-      return signInWithWechat();
-  }
 }
 
 interface Props {
@@ -49,40 +40,54 @@ export function LoginScreen({ info, warning, onLoggedIn, onOpenTutorial }: Props
   const [error, setError] = useState<string | null>(null);
   const signingIn = useRef(false);
   const mounted = useRef(false);
-  const [hasApple, setHasApple] = useState(false);
+  const methods = useLoginMethods(info.loginMethods);
+  const controller = useRef<AbortController | null>(null);
+  const [cancelled, setCancelled] = useState(false);
+  const [smsPending, setSmsPending] = useState(false);
 
   useEffect(() => {
     mounted.current = true;
-    void appleAvailable().then(setHasApple);
-    return () => { mounted.current = false; };
+    return () => { mounted.current = false; controller.current?.abort(); };
   }, []);
 
   const run = async (method: LoginMethod, getCredentials: () => Promise<Record<string, unknown> | null>) => {
-    if (signingIn.current) return;
+    if (signingIn.current || smsPending) return;
     signingIn.current = true;
     setBusy(true);
+    setCancelled(false);
     setError(null);
     try {
       const credentials = await getCredentials();
-      if (!credentials || !mounted.current) return;
+      if (!mounted.current) return;
+      if (!credentials) {
+        setCancelled(true);
+        return;
+      }
       const session = await api.login(method, credentials);
-      if (mounted.current) {
-        try {
-          await onLoggedIn(session.token);
-        } catch {
-          void api.logout(session.token).catch(() => undefined);
-          setError(T.sessionStorageError);
-        }
+      if (!mounted.current) {
+        void api.logout(session.token).catch(() => undefined);
+        return;
+      }
+      try {
+        await onLoggedIn(session.token);
+      } catch {
+        void api.logout(session.token).catch(() => undefined);
+        setError(T.sessionStorageError);
       }
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(e, method));
+      if (e instanceof ApiError) return e.code;
     } finally {
       signingIn.current = false;
       setBusy(false);
     }
   };
 
-  const methods = info.loginMethods;
+  const social = (method: 'google' | 'apple' | 'wechat') => run(method, () => {
+    controller.current = new AbortController();
+    return credentialsFor(method, controller.current.signal);
+  });
+  const locked = busy || smsPending;
   const china = info.region === 'china';
   const advisory = china && (
     <View style={styles.advisory}>
@@ -97,8 +102,9 @@ export function LoginScreen({ info, warning, onLoggedIn, onOpenTutorial }: Props
       {!china && <LanguagePicker label={false} />}
       <Text style={formStyles.hint}>{T.login.privacy}</Text>
       {methods.includes('phone') && (
-        <PhoneLogin busy={busy} onSubmit={(phone, code) => run('phone', async () => ({ phone, code }))} onError={setError} />
+        <PhoneLogin busy={busy} onSending={setSmsPending} onSubmit={(phone, code) => run('phone', async () => ({ phone, code }))} onError={(message) => { setCancelled(false); setError(message); }} />
       )}
+      {cancelled && !error && <Text accessibilityLiveRegion="polite" style={formStyles.hint}>{T.login.cancelled}</Text>}
       {error && <Text accessibilityRole="alert" style={formStyles.error}>{error}</Text>}
       {busy && (
         <View style={styles.pending}>
@@ -106,66 +112,116 @@ export function LoginScreen({ info, warning, onLoggedIn, onOpenTutorial }: Props
           <Text accessibilityLiveRegion="polite" style={formStyles.label}>{T.signingIn}</Text>
         </View>
       )}
-      {methods.includes('wechat') && <Btn label={T.login.wechat} disabled={busy} onPress={() => run('wechat', () => credentialsFor('wechat'))} />}
-      {methods.includes('apple') && hasApple && (
+      {methods.includes('wechat') && <Btn label={T.login.wechat} disabled={locked} onPress={() => social('wechat')} />}
+      {methods.includes('apple') && !locked && (
         <AppleAuthentication.AppleAuthenticationButton
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
           buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
           cornerRadius={13}
           style={styles.appleButton}
-          onPress={() => run('apple', () => credentialsFor('apple'))}
+          onPress={() => social('apple')}
         />
       )}
-      {methods.includes('google') && <Btn label={T.login.google} disabled={busy} onPress={() => run('google', () => credentialsFor('google'))} />}
+      {methods.includes('google') && <Btn label={T.login.google} disabled={locked} onPress={() => social('google')} />}
       {methods.includes('guest') && (
         <Btn
           icon={UserRound}
           label={china ? T.login.guestTrial : T.login.guest}
           primary={!china}
-          disabled={busy}
+          disabled={locked}
           onPress={() => run('guest', async () => ({ deviceId: await getDeviceId() }))}
         />
       )}
-      <Text style={formStyles.hint}>{T.crossDevice}</Text>
-      <Btn icon={BookOpen} label={T.tutorial.fromLogin} onPress={onOpenTutorial} />
+      <Text style={formStyles.hint}>{methods.some((m) => m !== 'guest') ? T.crossDevice : T.login.deviceOnly}</Text>
+      <Btn icon={BookOpen} label={T.tutorial.fromLogin} disabled={locked} onPress={onOpenTutorial} />
       <LegalLinks />
     </EntryPage>
   );
 }
 
-export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmit(phone: string, code: string): void; onError(message: string | null): void }) {
+export function PhoneLogin({ busy, linking, onSubmit, onError, onSending }: {
+  busy: boolean;
+  linking?: boolean;
+  onSending?(sending: boolean): void;
+  onSubmit(phone: string, code: string): Promise<string | undefined>;
+  onError(message: string | null): void;
+}) {
   const nextField = useRef<TextInput>(null);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [codeTouched, setCodeTouched] = useState(false);
   const number = mobileNumber(phone);
-  const [cooldown, setCooldown] = useState(0);
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  const [deadlines, setDeadlines] = useState<Record<string, { resend: number; expires?: number }>>({});
+  const [now, setNow] = useState(Date.now);
+  const deadline = number ? deadlines[number] : undefined;
+  const cooldown = Math.max(0, Math.ceil(((deadline?.resend ?? 0) - now) / 1000));
+  const expires = deadline?.expires;
+  const expired = expires !== undefined && now >= expires;
+  const ticking = cooldown > 0 || (expires !== undefined && !expired);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
-
+    mounted.current = true;
+    return () => { mounted.current = false; onSending?.(false); };
+  }, [onSending]);
   useEffect(() => {
-    if (!sending && sentTo && sentTo === number && cooldown === 60) nextField.current?.focus();
-  }, [sending, sentTo, number, cooldown]);
+    if (!ticking) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
 
   const send = async () => {
-    if (!number || sending || busy || cooldown > 0) return;
+    if (!number || pending.current || busy || cooldown > 0) return;
+    pending.current = true;
     setSending(true);
+    onSending?.(true);
     onError(null);
     try {
-      await api.sendSmsCode(number);
-      setSentTo(number);
-      setCooldown(60);
+      const result = await api.sendSmsCode(number);
+      if (!mounted.current) return;
+      const time = Date.now();
+      setNow(time);
+      setDeadlines((d) => ({ ...d, [number]: {
+        resend: time + (result.retryAfterMs ?? 60_000), expires: time + (result.expiresInMs ?? 300_000),
+      } }));
+      setCode('');
+      setCodeTouched(false);
+      requestAnimationFrame(() => nextField.current?.focus());
     } catch (e) {
+      if (!mounted.current) return;
+      if (e instanceof ApiError && e.code === 'rateLimited' && typeof e.body.retryAfterMs === 'number') {
+        const time = Date.now();
+        const resend = time + e.body.retryAfterMs;
+        setNow(time);
+        setDeadlines((d) => ({ ...d, [number]: { ...d[number], resend } }));
+      }
       onError(errorText(e));
     } finally {
+      pending.current = false;
       setSending(false);
+      if (mounted.current) onSending?.(false);
+    }
+  };
+
+  const ready = !busy && !sending && !expired && !!number && smsFormat(code);
+  const submit = async () => {
+    if (!ready || !number || pending.current) return;
+    if (expires !== undefined && Date.now() >= expires) return setNow(Date.now());
+    pending.current = true;
+    try {
+      const error = await onSubmit(number, code);
+      if (!mounted.current || !error) return;
+      if (['invalidCode', 'codeExpired', 'tooManyAttempts', 'identityInUse', 'providerInUse'].includes(error)) {
+        setCode('');
+        setCodeTouched(false);
+        if (error !== 'invalidCode') setDeadlines((d) => ({ ...d, [number]: { resend: d[number]?.resend ?? 0 } }));
+        else requestAnimationFrame(() => nextField.current?.focus());
+      }
+    } finally {
+      pending.current = false;
     }
   };
 
@@ -180,6 +236,7 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
           if (mobileNumber(next) !== number) {
             setCode('');
             setCodeTouched(false);
+            setNow(Date.now());
           }
           setPhone(next);
           onError(null);
@@ -188,21 +245,22 @@ export function PhoneLogin({ busy, onSubmit, onError }: { busy: boolean; onSubmi
       {phoneTouched && !!phone && !number && <Text accessibilityRole="alert" style={formStyles.error}>{T.loginErrors.invalidPhone}</Text>}
       <Text style={formStyles.label}>{T.login.codePlaceholder}</Text>
       <View style={styles.codeRow}>
-        <FormInput inputRef={nextField} returnKeyType="done"
+        <FormInput inputRef={nextField} returnKeyType="done" onSubmitEditing={submit}
           style={[styles.input, styles.code]} accessibilityLabel={T.login.codePlaceholder}
-          value={code} onChangeText={(v) => { setCode(v); onError(null); }} editable={!busy && !sending}
+          value={code} onChangeText={(v) => { setCode(v.replace(/\D/g, '').slice(0, 6)); onError(null); }} editable={!busy && !sending && !expired}
           keyboardType="number-pad" autoComplete="one-time-code" onBlur={() => setCodeTouched(true)} maxLength={6}
         />
         <Btn label={sending ? T.sendingCode : cooldown > 0 ? T.login.resend(cooldown) : T.login.sendCode}
           disabled={busy || sending || cooldown > 0 || !number} onPress={send} />
       </View>
-      {codeTouched && !!code && !smsFormat(code) ? (
+      {expired ? (
+        <Text accessibilityRole="alert" style={formStyles.error}>{T.loginErrors.codeExpired}</Text>
+      ) : codeTouched && !!code && !smsFormat(code) ? (
         <Text accessibilityRole="alert" style={formStyles.error}>{T.smsHint}</Text>
-      ) : cooldown > 0 && sentTo === number ? (
-        <Text accessibilityLiveRegion="polite" style={formStyles.hint}>{T.smsSent}</Text>
+      ) : expires !== undefined ? (
+        <Text style={formStyles.hint}>{T.smsSent(Math.ceil((expires - now) / 1000))}</Text>
       ) : null}
-      <Btn label={T.login.submit} primary disabled={busy || sending || !number || !smsFormat(code)}
-        onPress={() => number && onSubmit(number, code)} />
+      <Btn label={linking ? T.login.bindPhone : T.login.submit} primary disabled={!ready} onPress={submit} />
     </View>
   );
 }

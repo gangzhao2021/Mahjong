@@ -220,7 +220,7 @@ pnpm ai:bench 4000 expert:intermediate
 
 ## 已知限制（按 PRD 留到后续阶段）
 
-- 微信登录需要接入微信开放平台 SDK 并打包开发版；当前客户端里显示为暂不支持。服务端的微信校验已经写好。
+- 微信登录仅在国内原生构建启用。设置 `EXPO_PUBLIC_REGION=china`、`EXPO_PUBLIC_WECHAT_APP_ID` 和以斜杠结尾的 HTTPS `EXPO_PUBLIC_WECHAT_UNIVERSAL_LINK`，重新生成原生工程并构建。开放平台登记的 App ID 必须和服务端一致。检查 iOS 关联域名、AASA 和 Android 包名及签名。密钥只配置在服务端。全球版和缺少微信配置的构建排除微信原生模块。
 - 国内版的阿里云短信、阿里云文本审核和国家实名系统适配器（`apps/server/src/china/vendors.ts`）已写好，但没有真实调用过，要用真实密钥联调。正式环境的国内版缺少它们时拒绝启动。
 - 本机没有 Claude 凭证，所以真实的大模型调用还没有跑过；配好密钥后运行 `pnpm llm:smoke` 即可验证。
 - 一台服务端进程管理所有牌局；多实例部署需要按玩家分配到固定实例（牌局检查点按玩家存储，换实例后可以恢复）。

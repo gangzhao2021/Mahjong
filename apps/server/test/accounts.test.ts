@@ -67,12 +67,58 @@ describe('linking a guest to Apple / Google (PRD §19)', () => {
 });
 
 describe('phone login (China build)', () => {
+  it('rolls back failed resends and enforces expiry and attempt limits at the boundary', async () => {
+    let time = Date.now();
+    const sms = new CapturingSms();
+    const server = await startServer(undefined, { region: 'china', sms, now: () => new Date(time) });
+    const phone = '13800138001';
+    const send = () => api(server, 'POST', '/auth/sms/send', { phone });
+    const login = (code: string) => api(server, 'POST', '/auth/phone', { phone, code });
+    expect((await send()).body).toMatchObject({ expiresInMs: 300000, retryAfterMs: 60000 });
+    time += 59999;
+    expect((await send()).body).toEqual({ error: 'rateLimited', retryAfterMs: 1 });
+    time++;
+    const original = sms.send;
+    sms.send = async () => { throw new Error('delivery failed'); };
+    expect((await send()).body).toEqual({ error: 'providerError' });
+    sms.send = original;
+    expect((await login(sms.sent[0].code)).status).toBe(200);
+    await send();
+    time += 300000;
+    expect((await login(sms.sent[1].code)).body.error).toBe('codeExpired');
+    await send();
+    for (let i = 1; i <= 5; i++) {
+      expect((await login('wrong')).body.error).toBe(i === 5 ? 'tooManyAttempts' : 'invalidCode');
+    }
+    expect((await login(sms.sent[2].code)).body.error).toBe('tooManyAttempts');
+  });
+
+  it('allows one send and only one use across concurrent login and binding', async () => {
+    const sms = new CapturingSms();
+    const server = await startServer(undefined, { region: 'china', sms });
+    const token = await guestLogin(server, 'test-phone-guest');
+    const phone = '13800138002';
+    const send = () => api(server, 'POST', '/auth/sms/send', { phone });
+    const sent = await Promise.all([send(), send()]);
+    expect(sent.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(sms.sent).toHaveLength(1);
+    const body = { phone, code: sms.sent[0].code };
+    const results = await Promise.all([
+      api(server, 'POST', '/account/link/phone', body, token),
+      api(server, 'POST', '/auth/phone', body),
+    ]);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(results.find((r) => r.status !== 200)?.body.error).toBe('invalidCode');
+    expect((await send()).body.error).toBe('rateLimited');
+    expect(await server.services.db.query("SELECT 1 FROM identities WHERE provider = 'phone'")).toHaveLength(1);
+  });
+
   it('verifies an SMS code once, rate-limits resends and stores only a hash of the number', async () => {
     const sms = new CapturingSms();
     const server = await startServer(undefined, { region: 'china', sms });
     expect((await api(server, 'POST', '/auth/sms/send', { phone: '12345' })).body).toEqual({ error: 'invalidPhone' });
     expect((await api(server, 'POST', '/auth/sms/send', { phone: '+86 138-0013-8000' })).status).toBe(200);
-    expect((await api(server, 'POST', '/auth/sms/send', { phone: '13800138000' })).body).toEqual({ error: 'rateLimited' });
+    expect((await api(server, 'POST', '/auth/sms/send', { phone: '13800138000' })).body).toMatchObject({ error: 'rateLimited', retryAfterMs: expect.any(Number) });
 
     const code = sms.sent[0].code;
     expect((await api(server, 'POST', '/auth/phone', { phone: '13800138000', code: code === '000000' ? '111111' : '000000' })).body).toEqual({ error: 'invalidCode' });
@@ -85,6 +131,32 @@ describe('phone login (China build)', () => {
     const ids = await server.services.db.query<{ subject: string }>("SELECT subject FROM identities WHERE provider = 'phone'");
     expect(ids[0].subject).not.toContain('13800138000');
   });
+});
+
+it('keeps WeChat and phone bindings intact across retries and conflicts', async () => {
+  const sms = new CapturingSms();
+  let now = Date.now();
+  const server = await startServer(undefined, { region: 'china', sms, now: () => new Date(now) });
+  const first = await guestLogin(server, 'phone-first-guest');
+  const second = await guestLogin(server, 'phone-second-guest');
+  const link = async (token: string, method: 'phone' | 'wechat') => {
+    if (method === 'wechat') return api(server, 'POST', '/account/link/wechat', { code: 'same-user' }, token);
+    const phone = '13800138003';
+    now += 60000;
+    expect((await api(server, 'POST', '/auth/sms/send', { phone })).status).toBe(200);
+    return api(server, 'POST', '/account/link/phone', { phone, code: sms.sent.at(-1)!.code }, token);
+  };
+  const get = async (token: string) => (await api(server, 'GET', '/account', undefined, token)).body.account;
+  const original = await get(first);
+  const untouched = await get(second);
+  for (const method of ['phone', 'wechat'] as const) {
+    expect((await link(first, method)).status).toBe(200);
+    expect((await link(first, method)).status).toBe(200);
+    expect(await link(second, method)).toMatchObject({ status: 409, body: { error: 'identityInUse' } });
+  }
+  expect(await get(first)).toMatchObject({ playerId: original.playerId, balance: original.balance, providers: ['guest', 'phone', 'wechat'] });
+  expect(await get(second)).toEqual(untouched);
+  expect((await api(server, 'GET', '/ledger', undefined, first)).body.entries).toHaveLength(1);
 });
 
 describe('profile', () => {
@@ -151,6 +223,8 @@ describe('identity token verification', () => {
     const reply = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
     const config = { appId: 'wx1', secret: 's' };
     expect(await exchangeWechatCode('c', config, reply({ openid: 'o1', unionid: 'u1' }))).toEqual({ subject: 'u1' });
+    await expect(exchangeWechatCode('c', config, reply({ errcode: -1 }))).rejects.toMatchObject({ code: 'providerError' });
+    await expect(exchangeWechatCode('c', config, reply({ errcode: 40163 }))).rejects.toMatchObject({ code: 'invalidCode' });
     expect(await exchangeWechatCode('c', config, reply({ openid: 'o1' }))).toEqual({ subject: 'o1' });
     await expect(exchangeWechatCode('c', config, reply({ errcode: 40029, errmsg: 'invalid code' }))).rejects.toMatchObject({ code: 'invalidCode' });
   });
