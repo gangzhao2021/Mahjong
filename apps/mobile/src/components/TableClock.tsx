@@ -23,7 +23,7 @@ export function TableClock({ table, receivedAt, online, children }: { table: Tab
   const value = useMemo(() => kind ? { kind, seconds } : null, [kind, seconds]);
   const countdown = timer && timer.kind !== 'nextHand' ? seconds : null;
   useCueSounds({
-    view, handKey: `${table.gameId}:${table.handIndex}`, countdown,
+    online, view, handKey: `${table.gameId}:${table.handIndex}`, countdown,
     timeRunningOut: countdown !== null && countdown <= 5 && !autoPlay, autoPlay,
   });
   return <Clock.Provider value={value}>{children}</Clock.Provider>;

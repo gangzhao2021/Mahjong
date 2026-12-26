@@ -8,6 +8,7 @@ export function MuteButton({ then, compact }: { then?(): void; compact?: boolean
   const { muted } = useSoundSettings();
   return (
     <Btn
+      silent
       label={T.muteLabel(muted)}
       icon={muted ? VolumeX : Volume2}
       iconOnly={compact}

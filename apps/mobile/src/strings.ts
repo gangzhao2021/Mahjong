@@ -377,7 +377,11 @@ const zh = {
     win: '可以胡了！血战到底：你胡牌后，剩下的人会接着打，直到只剩一家。',
     gotIt: '知道了',
   },
-  sound: { title: '声音', effects: '音效', music: '音乐', on: '开', off: '关' },
+  sound: {
+    title: '声音', effects: '音效', music: '音乐', on: '开', off: '关',
+    muted: '全部静音', muteHint: '暂停音乐、音效和语音，保留各项设置。',
+    haptics: '震动反馈', hapticHint: '在支持的设备上，选牌、出牌时轻震。静音时也可使用。',
+  },
   language: { title: '语言', zh: '中文', en: 'English' },
   tutorial: {
     title: '新手教程',
@@ -888,7 +892,11 @@ Tap to join: ${url}`,
     win: 'You can win! Bloody battle: after you win, the others keep playing until only one is left.',
     gotIt: 'Got it',
   },
-  sound: { title: 'Sound', effects: 'Effects', music: 'Music', on: 'on', off: 'off' },
+  sound: {
+    title: 'Sound', effects: 'Effects', music: 'Music', on: 'on', off: 'off',
+    muted: 'Mute all', muteHint: 'Silences music, effects and speech without changing their settings.',
+    haptics: 'Haptics', hapticHint: 'Feel a light tap when selecting or discarding tiles on supported devices, even when muted.',
+  },
   language: { title: 'Language', zh: '中文', en: 'English' },
   tutorial: {
     title: 'Tutorial',

@@ -137,7 +137,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
           <Text style={styles.section}>{T.preferences}</Text>
           <BanterPicker level={account.banterLevel} onChange={onBanter} />
           <View style={formStyles.row}>
-            {(['effects', 'music'] as const).map(key => (
+            {(['muted', 'effects', 'music', 'haptics'] as const).map(key => (
               <View key={key} style={styles.sound}>
                 <Text style={[formStyles.label, formStyles.switchLabel]}>{T.sound[key]}</Text>
                 <Switch {...switchColors} accessibilityLabel={T.sound[key]} value={sound[key]}
