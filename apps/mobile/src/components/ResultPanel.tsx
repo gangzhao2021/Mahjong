@@ -5,7 +5,7 @@ import type { RankResult, TableSnapshot } from '@mahjong/protocol';
 import { Coins, Medal } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { formatDelta, formatNumber, PATTERN_NAMES, PAYMENT_NAMES, T } from '../strings';
+import { formatDelta, formatNumber, PATTERN_NAMES, PAYMENT_NAMES, seatStatus, T } from '../strings';
 import { scoreRows } from '../game/scoreRows';
 import { Btn, useArmed } from './ActionBar';
 import { useOverlayEdges } from './Felt';
@@ -83,7 +83,9 @@ export function ResultPanel({ locked, hidden, chatButton, table, result, handCoi
   const disabled = locked || !armed;
   const actions = (
     <View style={styles.buttons}>
-      {table.gameOver ? (
+      {table.waitingForPlayers ? (
+        <Text accessibilityLiveRegion="polite" style={styles.fullCell}>{T.friend.restoring}</Text>
+      ) : table.gameOver ? (
         <>
           <Btn label={T.backHome} disabled={disabled} primary={table.stake.kind === 'friend'} onPress={onHome} />
           {/* A friend room closes when its game starts, so "again" would start a solo game: friends regroup from the lobby */}
@@ -135,7 +137,7 @@ export function ResultPanel({ locked, hidden, chatButton, table, result, handCoi
                 <View key={s.seat} accessible style={[styles.scoreRow, flow && styles.stacked, s.seat === table.view.seat && styles.mine]}>
                   <Text style={flow ? styles.fullCell : styles.cell}>
                     {s.avatar} {s.name}
-                    {s.seat === table.view.seat ? T.me : ''} {tag(s.seat)}
+                    {s.seat === table.view.seat ? T.me : ''} {tag(s.seat)}{!table.gameOver && seatStatus(s) ? ' · ' + seatStatus(s) : ''}
                   </Text>
                   <Text style={[flow ? styles.fullCell : styles.num, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>
                     {flow && T.scoreColumns.hand + T.colon}{formatDelta(delta)}

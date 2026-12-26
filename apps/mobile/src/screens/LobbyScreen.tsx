@@ -296,7 +296,7 @@ export function LobbyScreen({ info, token, account, status, waiting, onRetry, on
       {status === 'offline' && !friendOpen && !privateOpen && !friendRoom && <Btn label={T.retry} onPress={onRetry} />}
     </>
   );
-  const interrupted = online ? null : status === 'offline'
+  const interrupted = online ? (waiting ? <Text style={formStyles.hint}>{T.loading}</Text> : null) : status === 'offline'
     ? <Btn primary label={T.reconnectNow} onPress={onRetry} />
     : <Text accessibilityLiveRegion="polite" style={formStyles.hint}>{T.reconnecting}</Text>;
   const scrollHeader = stackProfile || short || (remindBind && height < 480);
@@ -314,7 +314,7 @@ export function LobbyScreen({ info, token, account, status, waiting, onRetry, on
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {friendRoom ? (
-        <WaitingRoomSheet room={friendRoom} myId={account.playerId} actions={friend} />
+        <WaitingRoomSheet busy={waiting || !online} room={friendRoom} myId={account.playerId} actions={friend} />
       ) : (
         friendOpen && <FriendRoomEntrySheet interrupted={interrupted} maxHands={info.privateRoom.maxHands} actions={friend} onClose={() => setFriendOpen(false)} />
       )}
@@ -367,7 +367,7 @@ function PrivateRoomSheet({ interrupted, info, balance, onClose, onCreate }: { i
   const [base, setBase] = useState(String(Math.min(10, maxBase)));
   const [hands, setHands] = useState(Math.min(4, info.privateRoom.maxHands));
   const [rules, setRules] = useState<PrivateRules>(DEFAULT_RULES);
-  const [aiLevel, setAiLevel] = useState<AiLevel | null>(null);
+  const { privateAiLevel: aiLevel } = useSettings();
   const baseNum = roomBase(base, maxBase);
   const [expanded, setExpanded] = useState(false);
   const extras = ['yaoJiu', 'menQingZhongZhang', 'jiaXinWu'] as const;
@@ -392,7 +392,7 @@ function PrivateRoomSheet({ interrupted, info, balance, onClose, onCreate }: { i
       <Text style={[formStyles.hint, baseNum === null && formStyles.error]}>
         {base.length ? T.maxBaseHint(maxBase) : T.baseRequired}
       </Text>
-      {baseNum === 0 && <AiPicker value={aiLevel} onChange={setAiLevel} />}
+      {baseNum === 0 && <AiPicker value={aiLevel} onChange={(privateAiLevel) => updateSettings({ privateAiLevel })} />}
       <RoomOptions hands={hands} maxHands={info.privateRoom.maxHands} setHands={setHands} xueliu={rules.xueliu}
         setXueliu={(xueliu) => setRules((r) => ({ ...r, xueliu }))} />
       <Text style={styles.roomTitle}>{T.rules.maxFan}</Text>

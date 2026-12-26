@@ -64,7 +64,7 @@ export class Lobby {
   /** Settlement work in flight (tests can await it). */
   readonly settling = new Set<Promise<void>>();
   /** Pending checkpoint writes per player. */
-  private saveTimers = new Map<string, { timer: NodeJS.Timeout; write: () => Promise<void> }>();
+  private saveTimers = new Map<string, { gameId: string; timer: NodeJS.Timeout; write: () => Promise<void> }>();
   /** Checkpoint writes in flight per player; a change during a write is saved right after it. */
   private writing = new Map<string, Promise<void>>();
   /** Shutting down: rooms close but their checkpoints are kept for the next start. */
@@ -222,6 +222,9 @@ export class Lobby {
         !room.attached(socket, this.seatIn(room, player.id))) {
       return send({ type: 'left' });
     }
+    if (room?.waitingForPlayers && (msg.type === 'action' || msg.type === 'nextHand' || msg.type === 'setAutoPlay')) {
+      return fail('illegalAction', 'Waiting for players to reconnect');
+    }
     switch (msg.type) {
       case 'probe': {
         if (!Number.isSafeInteger(msg.id)) return fail('badMessage', 'Invalid probe');
@@ -267,6 +270,7 @@ export class Lobby {
         return;
       }
       case 'leaveFriendRoom':
+        if (!this.friends.tableOf(player.id)) return send({ type: 'friendRoom', room: null });
         this.friends.leave(player.id);
         return;
       case 'startFriendRoom': {
@@ -274,6 +278,10 @@ export class Lobby {
         if (!table) return send({ type: 'friendRoomRejected', reason: 'notFound' });
         if (table.hostId !== player.id) return send({ type: 'friendRoomRejected', reason: 'notHost' });
         if (table.members.length < 2) return send({ type: 'friendRoomRejected', reason: 'needFriend' });
+        const ids = msg.memberIds;
+        if (ids !== undefined && (!Array.isArray(ids) || ids.length !== table.members.length || table.members.some((m, i) => m.playerId !== ids[i]))) {
+          return send({ type: 'friendRoomRejected', reason: 'roomChanged' });
+        }
         await this.startFriendGame(table, socket, msg.fillWithAi !== false);
         return;
       }
@@ -302,6 +310,10 @@ export class Lobby {
         room?.nextHand(this.seatIn(room, player.id));
         return;
       case 'leaveGame':
+        if (room?.gameOver && room.multiplayer) {
+          this.rooms.delete(player.id);
+          this.clearLimit(player.id);
+        }
         room?.leave(this.seatIn(room, player.id));
         send({ type: 'left', reason: 'user' });
         return;
@@ -458,7 +470,9 @@ export class Lobby {
       ai,
       store: this.deps.hands,
       rng: createRng(this.nextSeed()),
-      stake: plan.stake,
+      stake: plan.stake.kind === 'private' && plan.stake.baseScore === 0
+        ? { ...plan.stake, aiLevel: AI_LEVELS.find((level) => plan.aiSkill?.[level] === 1) ?? null }
+        : plan.stake,
       talk: {
         settings: this.deps.dialogue.settings,
         idleEveryDiscards: this.deps.dialogue.idleEveryDiscards,
@@ -495,7 +509,8 @@ export class Lobby {
       onChange: (r) => this.scheduleCheckpoint(player.id, r, plan, language, guests.map((g) => ({ seat: g.seat, plan: g.plan }))),
       onClosed: (r) => {
         for (const id of [player.id, ...guests.map((g) => g.player.id)]) {
-          if (this.rooms.get(id) === r) this.rooms.delete(id);
+          if (this.rooms.get(id) !== r) continue;
+          this.rooms.delete(id);
           this.clearLimit(id);
         }
         if (!this.stopping) this.dropCheckpoint(player.id, r.id);
@@ -526,9 +541,13 @@ export class Lobby {
   // ---------------------------------------------------------------------------
 
   private scheduleCheckpoint(playerId: string, room: Room, plan: GamePlan, language: Language, guestPlans: SavedGame['guestPlans'] = []): void {
-    if (this.saveTimers.has(playerId)) return;
+    // A finished friends' table can still be open on another player's screen.
+    if (this.rooms.get(playerId) !== room) return;
+    const pending = this.saveTimers.get(playerId);
+    if (pending?.gameId === room.id) return;
+    if (pending) clearTimeout(pending.timer);
     const write = async () => {
-      this.saveTimers.delete(playerId);
+      if (this.saveTimers.get(playerId)?.gameId === room.id) this.saveTimers.delete(playerId);
       if (room.isClosed && !this.stopping) return;
       // A finished game (settled within the debounce window) has nothing to resume.
       if (room.gameOver) return void (await this.s.db.query('DELETE FROM active_games WHERE player_id = $1 AND game_id = $2', [playerId, room.id]).catch(() => undefined));
@@ -550,13 +569,15 @@ export class Lobby {
       });
       return next;
     };
-    this.saveTimers.set(playerId, { timer: setTimeout(() => void run(), CHECKPOINT_DEBOUNCE_MS), write: run });
+    this.saveTimers.set(playerId, { gameId: room.id, timer: setTimeout(() => void run(), CHECKPOINT_DEBOUNCE_MS), write: run });
   }
 
   private dropCheckpoint(playerId: string, gameId: string): void {
     const pending = this.saveTimers.get(playerId);
-    if (pending) clearTimeout(pending.timer);
-    this.saveTimers.delete(playerId);
+    if (pending?.gameId === gameId) {
+      clearTimeout(pending.timer);
+      this.saveTimers.delete(playerId);
+    }
     void this.s.db.query('DELETE FROM active_games WHERE player_id = $1 AND game_id = $2', [playerId, gameId]).catch(() => undefined);
   }
 
@@ -656,13 +677,17 @@ export class Lobby {
 
   /** Friend rooms: points only (no coins, unranked, no AI memory); each player gets their achievements and result. */
   private async afterFriendHand(room: Room, result: HandResult): Promise<void> {
-    for (const p of room.players) {
+    const players = room.players;
+    // Deliver the result while the recipients of the final snapshot are still attached.
+    if (room.gameOver) {
+      await Promise.all(players.map((p) => this.finishGame(p.playerId, room.summary(p.seat), room, p.seat)));
+    }
+    for (const p of players) {
       const rewards = await this.s.achievements.recordHand(p.playerId, p.seat, result).catch((error) => {
         console.error('Recording achievements failed:', error);
         return [];
       });
       if (rewards.length) room.sendTo(p.seat, { type: 'rewards', items: rewards, balance: await this.s.wallet.balance(p.playerId) });
-      if (room.gameOver) await this.finishGame(p.playerId, room.summary(p.seat), room, p.seat);
     }
   }
 
@@ -672,9 +697,12 @@ export class Lobby {
     // A member can leave, join or start elsewhere while account checks are pending.
     const members = table.members.slice();
     const hostId = table.hostId;
-    const stillWaiting = () =>
-      !this.stopping && hostSocket.readyState === hostSocket.OPEN && this.friends.tableOf(hostId) === table &&
-      table.members.length === members.length && members.every((m, i) => table.members[i] === m);
+    const stillWaiting = () => {
+      if (this.stopping || hostSocket.readyState !== hostSocket.OPEN || this.friends.tableOf(hostId) !== table) return false;
+      if (table.hostId === hostId && table.members.length === members.length && members.every((m, i) => table.members[i] === m)) return true;
+      this.sendToPlayer(hostId, { type: 'friendRoomRejected', reason: 'roomChanged' });
+      return false;
+    };
     for (const m of members) {
       const p = await this.s.accounts.get(m.playerId);
       if (!stillWaiting()) return;
@@ -704,7 +732,7 @@ export class Lobby {
     const ai: AiSeatSpec[] = chosen.map((c) => ({ ...c, skill: table.aiLevel ?? pickWeighted(this.deps.config.skillWeights, this.rng), memory: null }));
     this.friends.close(table);
     const room = this.buildRoom(host.player, host.plan, ai, this.languageOf(host.player.id), undefined, guests);
-    const openSocket = (id: string) => [...(this.sockets.get(id) ?? [])].find((s) => s.readyState === s.OPEN);
+    const openSocket = (id: string) => [...(this.sockets.get(id) ?? [])].reverse().find((s) => s.readyState === s.OPEN);
     room.start(hostSocket, new Map(guests.flatMap((g) => (openSocket(g.player.id) ? [[g.seat, openSocket(g.player.id)!] as const] : []))));
   }
 

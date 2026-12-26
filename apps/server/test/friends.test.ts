@@ -24,6 +24,52 @@ describe('friend rooms', () => {
     expect(welcome.inGame).toBe(false);
   });
 
+  it('acknowledges repeated joins and exits and rejects an outdated start roster', async () => {
+    const server = await startServer(PATIENT);
+    const host = await Client.connect(server);
+    const guest = await Client.connect(server);
+    const owner = await host.hello('roster-host');
+    await guest.hello('roster-guest');
+    host.send({ type: 'createFriendRoom', handsPerGame: 1 });
+    const { code } = (await host.next(roomWith(1))).room!;
+    for (let i = 0; i < 2; i++) {
+      guest.send({ type: 'joinFriendRoom', code });
+      await guest.next(roomWith(2));
+    }
+    host.send({ type: 'startFriendRoom', memberIds: [owner.playerId, 'another'] });
+    expect((await host.next(isRejected)).reason).toBe('roomChanged');
+    for (let i = 0; i < 2; i++) {
+      guest.send({ type: 'leaveFriendRoom' });
+      expect((await guest.next(isFriend)).room).toBeNull();
+    }
+  });
+
+  it('keeps the ready deadline and starts when the last holdout disconnects', async () => {
+    const server = await startServer({ ...PATIENT, timers: { ...PATIENT.timers, nextHandMs: 30_000 } });
+    const host = await Client.connect(server);
+    const guest = await Client.connect(server);
+    await host.hello('ready-host');
+    await guest.hello('ready-guest');
+    host.send({ type: 'createFriendRoom', handsPerGame: 2 });
+    const { code } = (await host.next(roomWith(1))).room!;
+    guest.send({ type: 'joinFriendRoom', code });
+    await host.next(roomWith(2));
+    for (const client of [host, guest]) {
+      playAsBot(client);
+      const play = client.onMessage!;
+      client.onMessage = (m) => { if (isTable(m) && m.table.view.phase !== 'ended') play(m); };
+    }
+    host.send({ type: 'startFriendRoom', fillWithAi: false });
+    const ended = (await host.next((m): m is TableMsg => isTable(m) && m.table.view.phase === 'ended')).table;
+    host.send({ type: 'nextHand' });
+    const ready = (await guest.next((m): m is TableMsg => isTable(m) && m.table.seats[0].presence === 'ready')).table;
+    expect(ready.timer?.deadline).toBe(ended.timer!.deadline);
+    guest.close();
+    const next = await host.next((m): m is TableMsg => isTable(m) && m.table.handIndex > ended.handIndex);
+    expect(next.table.seats[2].presence).toBe('offline');
+    expect(next.table.readyForNextHand).toBe(false);
+  });
+
   it('deals only one table when the host taps start twice', async () => {
     const server = await startServer();
     const host = await Client.connect(server);
@@ -78,7 +124,7 @@ describe('friend rooms', () => {
     const host = await Client.connect(server);
     await host.hello('device-host');
     const friend = await Client.connect(server);
-    await friend.hello('device-friend');
+    const guestAccount = await friend.hello('device-friend');
 
     host.send({ type: 'createFriendRoom', handsPerGame: 1 });
     const created = (await host.next(roomWith(1))).room as FriendRoomInfo;
@@ -127,6 +173,13 @@ describe('friend rooms', () => {
     }
     const summaries = await Promise.all([host, friend].map((c) => c.next((m): m is Extract<ServerMessage, { type: 'gameSummary' }> => m.type === 'gameSummary')));
     expect(summaries.map((s) => s.summary.mySeat)).toEqual([0, 1]);
+    const [entry] = await server.services.history.list(guestAccount.playerId);
+    expect(entry.mySeat).toBe(1);
+    expect((await server.services.history.replay(guestAccount.playerId, entry.gameId, entry.handIndex))?.mySeat).toBe(1);
+    friend.send({ type: 'leaveGame' });
+    await friend.next((m): m is ServerMessage => m.type === 'left');
+    const rejoined = await Client.connect(server);
+    expect((await rejoined.hello('device-friend')).inGame).toBe(false);
   });
 
   it('fills empty seats with AIs at the strength the host chose', async () => {

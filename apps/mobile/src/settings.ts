@@ -17,6 +17,7 @@ export interface Settings {
   /** On my turn, mark the tiles whose discard makes the hand ready (听). */
   markReady: boolean;
   /** AI strength at the practice table; null = the usual mix. */
+  privateAiLevel: AiLevel | null;
   practiceAiLevel: AiLevel | null;
   /** Tile size multiplier at the table. */
   tileScale: number;
@@ -29,7 +30,7 @@ export interface Settings {
 export const TILE_SCALES = [0.85, 1, 1.15] as const;
 
 const KEY = 'mahjong.settings';
-let settings: Settings = { fastPace: false, voice: true, announceTiles: false, aiVoice: false, practiceAiLevel: null, markReady: true, animations: true, tileScale: 1, lastTableId: null, bindReminderSnoozedUntil: 0 };
+let settings: Settings = { fastPace: false, voice: true, announceTiles: false, aiVoice: false, practiceAiLevel: null, privateAiLevel: null, markReady: true, animations: true, tileScale: 1, lastTableId: null, bindReminderSnoozedUntil: 0 };
 const listeners = new Set<(s: Settings) => void>();
 let loading: Promise<void> | null = null;
 

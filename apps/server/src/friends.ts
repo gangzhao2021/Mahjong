@@ -53,7 +53,10 @@ export class FriendTables {
   join(member: FriendMember, code: string): FriendTable | FriendRoomRejection {
     const table = this.tables.get(code.trim());
     if (!table) return 'notFound';
-    if (table.members.some((m) => m.playerId === member.playerId)) return table;
+    if (table.members.some((m) => m.playerId === member.playerId)) {
+      this.notify(member.playerId, this.info(table));
+      return table;
+    }
     if (table.members.length >= FRIEND_ROOM_SEATS) return 'full';
     this.leave(member.playerId);
     table.members.push(member);
@@ -73,7 +76,12 @@ export class FriendTables {
       this.tables.delete(table.code);
       return;
     }
-    if (table.hostId === playerId) table.hostId = table.members[0].playerId;
+    if (table.hostId === playerId) {
+      // Keep the host first for seat assignment, preferring a connected successor.
+      const next = table.members.findIndex((m) => this.isOnline(m.playerId));
+      if (next > 0) table.members.unshift(...table.members.splice(next, 1));
+      table.hostId = table.members[0].playerId;
+    }
     this.broadcast(table);
   }
 

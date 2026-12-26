@@ -4,7 +4,7 @@ import type { DiscardRecord, Meld, Suit, WinRecord } from '@mahjong/engine';
 import type { AiLevel, SeatInfo } from '@mahjong/protocol';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { formatDelta, SUIT_NAMES, T } from '../strings';
+import { formatDelta, seatStatus, SUIT_NAMES, T } from '../strings';
 import { sameDiscards } from './sameDiscards';
 import { PopIn } from './PopIn';
 import { useSeconds } from './TableClock';
@@ -103,6 +103,7 @@ export function SeatCard({ info, score, voidSuit, dealer, active, win, winCount 
           {info.name}
         </Text>
         <View style={styles.badgesCompact}>
+          {!!seatStatus(info) && <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[styles.badge, styles.aiBadge]}>{seatStatus(info)}</Text>}
           {info.skill && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, skillStyle(info.skill)]}>{T.aiLevels[info.skill]}</Text>}
           {dealer && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.dealerBadge]}>{T.dealer}</Text>}
           {voidSuit !== null && !won && (
@@ -129,6 +130,7 @@ export function SeatCard({ info, score, voidSuit, dealer, active, win, winCount 
             {info.name}
           </Text>
           {!info.isHuman && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.aiBadge]}>{T.aiBadge}</Text>}
+          {!!seatStatus(info) && <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[styles.badge, styles.aiBadge]}>{seatStatus(info)}</Text>}
           {info.skill && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, skillStyle(info.skill)]}>{T.aiLevels[info.skill]}</Text>}
           {dealer && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.dealerBadge]}>{T.dealer}</Text>}
           {/* After a win the win line below says it all; the void suit no longer matters */}

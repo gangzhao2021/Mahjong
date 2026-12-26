@@ -30,5 +30,7 @@ describe('nextGameOptions', () => {
     const stake = { kind: 'private' as const, name: 'Private', baseScore: 0, multiplier: 0 };
     const last = { private: { baseScore: 0, handsPerGame: 4 }, aiLevel: 'beginner' as const };
     expect(nextGameOptions({ ...table, stake }, last, 'expert')).toMatchObject(last);
+    expect(nextGameOptions({ ...table, stake: { ...stake, aiLevel: 'expert' } }, practiceDefault, null).aiLevel).toBe('expert');
+    expect(nextGameOptions({ ...table, stake: { ...stake, aiLevel: null } }, last, 'expert').aiLevel).toBeUndefined();
   });
 });

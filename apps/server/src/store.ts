@@ -8,6 +8,7 @@ import path from 'node:path';
 
 /** Everything needed to replay a hand exactly (PRD §40 event-sourced action log). */
 export interface HandLog {
+  mySeat?: Seat;
   gameId: string;
   handIndex: number;
   playerId: string;
@@ -38,7 +39,9 @@ export class FileHandLogStore implements HandLogStore {
   async save(log: HandLog): Promise<void> {
     const dir = path.join(this.dir, 'hands');
     await mkdir(dir, { recursive: true });
-    await writeAtomic(path.join(dir, `${log.gameId}-${log.handIndex}.json`), JSON.stringify(log, null, 1));
+    // Friend seats save concurrently, including the atomic write's temporary file.
+    const suffix = log.stake?.kind === 'friend' && log.mySeat !== undefined ? `-seat${log.mySeat}` : '';
+    await writeAtomic(path.join(dir, `${log.gameId}-${log.handIndex}${suffix}.json`), JSON.stringify(log, null, 1));
   }
 }
 

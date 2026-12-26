@@ -162,7 +162,11 @@ export function openSession(token: string, hooks: {
           online();
         }
       } else if (msg.type === 'error' || msg.type === 'startRejected' || msg.type === 'friendRoomRejected' ||
-          (msg.type === 'friendRoom' && (pending?.type === 'createFriendRoom' || pending?.type === 'joinFriendRoom' || pending?.type === 'leaveFriendRoom'))) {
+          (msg.type === 'friendRoom' && (
+            (pending?.type === 'createFriendRoom' && msg.room) ||
+            (pending?.type === 'joinFriendRoom' && msg.room?.code === pending.code) ||
+            (pending?.type === 'leaveFriendRoom' && !msg.room)
+          ))) {
         unlock();
       }
     };
