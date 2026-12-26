@@ -24,6 +24,9 @@ interface Props {
   tileWidth: number;
   /** Tiles that may be discarded now; null = discarding not allowed. */
   discardable: TileKind[] | null;
+  swapSuits?: Suit[];
+  locked: boolean;
+  handKey: string;
   selected: string[];
   onSelect(item: HandTile): void;
   onDiscard(tile: TileKind): void;
@@ -55,7 +58,7 @@ export function arrangeHand(hand: TileKind[], drawn: TileKind | null, voidSuit: 
   return { main: tiles.map((tile, i) => ({ key: `h${i}-${tile}`, tile })), drawn: drawnItem };
 }
 
-export function PlayerHand({ hand, drawn, voidSuit, tileWidth, discardable, selected, onSelect, onDiscard, onHover, magnify = false, kongable = [], received = [], readyAfter = [] }: Props) {
+export function PlayerHand({ hand, drawn, voidSuit, tileWidth, discardable, swapSuits, locked, handKey, selected, onSelect, onDiscard, onHover, magnify = false, kongable = [], received = [], readyAfter = [] }: Props) {
   const arranged = useMemo(() => arrangeHand(hand, drawn, voidSuit), [hand, drawn, voidSuit]);
   const items = arranged.drawn ? [...arranged.main, arranged.drawn] : arranged.main;
   // Mark exactly as many copies as were received, so a tile already held twice shows one mark, not three.
@@ -71,12 +74,14 @@ export function PlayerHand({ hand, drawn, voidSuit, tileWidth, discardable, sele
         <HandTileView
           key={item.key === 'drawn' ? `drawn-${item.tile}` : item.key}
           itemKey={item.key}
+          handKey={handKey}
           tile={item.tile}
           width={tileWidth}
           gap={item.key === 'drawn' ? tileWidth * 0.4 : 1}
           selected={selected.includes(item.key)}
           canDiscard={discardable?.includes(item.tile) ?? false}
-          dimmed={discardable !== null && !discardable.includes(item.tile)}
+          locked={locked || (!swapSuits && !discardable)}
+          dimmed={swapSuits ? !swapSuits.includes(suitOf(item.tile)) : discardable !== null && !discardable.includes(item.tile)}
           onSelect={onSelect}
           onDiscard={onDiscard}
           onHover={onHover}
@@ -97,6 +102,8 @@ interface TileViewProps {
   gap: number;
   selected: boolean;
   canDiscard: boolean;
+  locked: boolean;
+  handKey: string;
   dimmed: boolean;
   onSelect(item: HandTile): void;
   onDiscard(tile: TileKind): void;
@@ -110,12 +117,13 @@ interface TileViewProps {
 /** How much bigger the magnified tile is than the tile under the finger. */
 const MAGNIFY = 1.8;
 
-const HandTileView = memo(function HandTileView({ itemKey, tile, width, gap, selected, canDiscard, dimmed, onSelect, onDiscard, onHover, magnify, kongable, received, ready }: TileViewProps) {
+const HandTileView = memo(function HandTileView({ itemKey, handKey, tile, width, gap, selected, canDiscard, locked, dimmed, onSelect, onDiscard, onHover, magnify, kongable, received, ready }: TileViewProps) {
+  const disabled = locked || dimmed;
   const item = useMemo(() => ({ key: itemKey, tile }), [itemKey, tile]);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const lift = Math.round(width * 0.35);
-  const pressStart = useRef<{ x: number; y: number; state: Gesture; discardable: boolean } | null>(null);
+  const pressStart = useRef<{ x: number; y: number; state: Gesture; discardable: boolean; selected: boolean; handKey: string } | null>(null);
 
   const track = ({ nativeEvent: e }: GestureResponderEvent) => {
     const start = pressStart.current;
@@ -129,7 +137,7 @@ const HandTileView = memo(function HandTileView({ itemKey, tile, width, gap, sel
     setPressed(false);
     const start = pressStart.current;
     pressStart.current = null;
-    if (!start || dimmed || start.discardable !== canDiscard) return;
+    if (!start || disabled || start.handKey !== handKey || start.selected !== selected || start.discardable !== canDiscard) return;
     // A second tap must still be on the selected tile, even after a quick change of selection.
     const action = handAction(start.state, event.nativeEvent.pageY - start.y, selected, canDiscard);
     if (action === 'discard') onDiscard(item.tile);
@@ -144,19 +152,19 @@ const HandTileView = memo(function HandTileView({ itemKey, tile, width, gap, sel
     <View
       accessible
       accessibilityRole="button"
-      accessibilityActions={dimmed ? [] : [{ name: 'activate' }]}
-      accessibilityHint={dimmed ? undefined : canDiscard && selected ? T.tileMarks.discard : T.tileMarks.select}
+      accessibilityActions={disabled ? [] : [{ name: 'activate' }]}
+      accessibilityHint={disabled ? undefined : canDiscard && selected ? T.tileMarks.discard : T.tileMarks.select}
       onAccessibilityAction={({ nativeEvent }) => {
-        if (dimmed || nativeEvent.actionName !== 'activate') return;
+        if (disabled || nativeEvent.actionName !== 'activate') return;
         if (canDiscard && selected) onDiscard(item.tile);
         else onSelect(item);
       }}
       accessibilityLabel={label}
-      accessibilityState={{ selected, disabled: dimmed }}
-      onStartShouldSetResponder={() => !dimmed}
+      accessibilityState={{ selected, disabled }}
+      onStartShouldSetResponder={() => !disabled}
       onResponderTerminationRequest={() => true}
       onResponderGrant={(e) => {
-        pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, state: 'tap', discardable: canDiscard };
+        pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, state: 'tap', discardable: canDiscard, selected, handKey };
         setPressed(true);
       }}
       onResponderStart={track}

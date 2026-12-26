@@ -8,7 +8,7 @@ export type ConnectionStatus = 'connecting' | 'online' | 'offline' | 'syncing';
 const DEADLINE = 10000;
 const HEARTBEAT = 15000;
 const exclusive = new Set<ClientMessage['type']>([
-  'action', 'startGame', 'createFriendRoom', 'joinFriendRoom', 'startFriendRoom', 'leaveFriendRoom', 'leaveGame', 'nextHand',
+  'action', 'setAutoPlay', 'skipToResults', 'startGame', 'createFriendRoom', 'joinFriendRoom', 'startFriendRoom', 'leaveFriendRoom', 'leaveGame', 'nextHand',
 ]);
 
 /** One authenticated stream per session. Never replay an intent after losing its response. */
@@ -29,12 +29,10 @@ export function openSession(token: string, hooks: {
   let backoff = 1000;
   let backoffRetry = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending: ClientMessage['type'] | undefined;
-  let feedback: ReturnType<typeof setTimeout> | undefined;
+  let pending: ClientMessage | undefined;
   let pendingTimer: ReturnType<typeof setTimeout> | undefined;
 
   function unlock() {
-    clearTimeout(feedback);
     clearTimeout(pendingTimer);
     if (pending) hooks.waiting(false);
     pending = undefined;
@@ -152,14 +150,19 @@ export function openSession(token: string, hooks: {
       hooks.receive(msg);
       if (msg.type === 'table' || msg.type === 'left') {
         const advanced = hooks.tableKey() !== before;
-        const answered = pending === 'nextHand' && msg.type === 'table' && msg.table?.readyForNextHand;
+        // Readiness, auto-play and fast-forward can change without a new action version.
+        const answered = msg.type === 'table' && (
+          (pending?.type === 'nextHand' && msg.table?.readyForNextHand) ||
+          (pending?.type === 'setAutoPlay' && msg.table?.autoPlay === pending.on) ||
+          (pending?.type === 'skipToResults' && msg.table?.fastForward)
+        );
         if (msg.type === 'left' || advanced || answered) unlock();
         if (waitingForTable) {
           waitingForTable = false;
           online();
         }
       } else if (msg.type === 'error' || msg.type === 'startRejected' || msg.type === 'friendRoomRejected' ||
-          (msg.type === 'friendRoom' && (pending === 'createFriendRoom' || pending === 'joinFriendRoom' || pending === 'leaveFriendRoom'))) {
+          (msg.type === 'friendRoom' && (pending?.type === 'createFriendRoom' || pending?.type === 'joinFriendRoom' || pending?.type === 'leaveFriendRoom'))) {
         unlock();
       }
     };
@@ -189,8 +192,8 @@ export function openSession(token: string, hooks: {
       if (!ready || background || disposed) return;
       if (exclusive.has(message.type)) {
         if (pending) return;
-        pending = message.type;
-        feedback = setTimeout(() => hooks.waiting(true), 650);
+        pending = message;
+        hooks.waiting(true);
         pendingTimer = setTimeout(lost, DEADLINE);
       }
       write(message);

@@ -6,13 +6,15 @@ import type { DistributiveOmit } from '@mahjong/protocol';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { playSfx } from '../audio/sound';
-import { SUIT_NAMES, T, TILE_SUITS } from '../strings';
+import { SUIT_NAMES, T } from '../strings';
 import { useSeconds } from './TableClock';
 import { Tile as TileView } from './Tile';
 
 type Intent = DistributiveOmit<Action, 'seat'>;
 
 interface Props {
+  locked: boolean;
+  inlineClaims: boolean;
   view: HandView;
   selectedTiles: Tile[];
   tileWidth: number;
@@ -31,7 +33,7 @@ interface Props {
 const ARM_MS = 600;
 
 /** True once `mode` has been showing for ARM_MS; false again as soon as it goes away. */
-function useArmed(mode: string | null): boolean {
+export function useArmed(mode: string | null): boolean {
   const [armedMode, setArmedMode] = useState<string | null>(null);
   useEffect(() => {
     if (mode === null) return;
@@ -44,12 +46,14 @@ function useArmed(mode: string | null): boolean {
   return mode !== null && armedMode === mode;
 }
 
-export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claimHint, nameOf }: Props) {
+export function ActionBar({ locked, inlineClaims, view, selectedTiles, tileWidth, onAct, onHint, claimHint, nameOf }: Props) {
   const legal = view.legal;
   const me = view.players[view.seat];
   const stage = view.stage;
   const claiming = (stage.kind === 'claim' || stage.kind === 'robKong') && stage.myOptions && !stage.responded;
-  const armed = useArmed(view.phase === 'dingque' && legal.dingque ? 'dingque' : claiming ? 'claim' : null);
+  // Do not restart the guard when another claimant answers the same discard.
+  const offer = claiming ? `${stage.kind}:${stage.tile}:${stage.kind === 'claim' ? stage.discarder : stage.konger}` : null;
+  const armed = useArmed(legal.dingque ? 'dingque' : offer ?? (legal.zimo || legal.selfKong?.length ? `turn:${view.version}` : null));
 
   if (view.phase === 'swap') {
     if (!legal.swapSuits) return <Hint text={T.swapWaiting} />;
@@ -59,8 +63,8 @@ export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claim
       legal.swapSuits.includes(suitOf(selectedTiles[0]));
     return (
       <Bar>
-        <Hint text={T.swapHint} />
-        <Btn label={T.swapConfirm} primary={valid} disabled={!valid} onPress={() => onAct({ type: 'swap', tiles: selectedTiles })} />
+        <Hint text={T.swapHint(selectedTiles.length)} />
+        <Btn label={T.swapConfirm} primary={valid} disabled={locked || !valid} onPress={() => onAct({ type: 'swap', tiles: selectedTiles })} />
       </Bar>
     );
   }
@@ -85,7 +89,8 @@ export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claim
             key={suit}
             label={`${T.voidSuit(SUIT_NAMES[suit])} (${counts[suit]})`}
             primary={suit === suggested}
-            onPress={() => armed && onAct({ type: 'dingque', suit })}
+            disabled={locked || !armed}
+            onPress={() => onAct({ type: 'dingque', suit })}
           />
         ))}
       </Bar>
@@ -100,15 +105,19 @@ export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claim
     options.push('pass');
     return (
       <ClaimFan
+        inline={inlineClaims}
         tile={stage.tile}
         tileWidth={tileWidth}
         options={options}
-        suggested={claimHint?.type ?? null}
-        onAct={(type) => armed && onAct({ type })}
+        suggested={options.find(option => option === claimHint?.type) ?? null}
+        disabled={locked || !armed}
+        onAct={(type) => onAct({ type })}
         onHint={onHint}
       />
     );
   }
+
+  if ((stage.kind === 'claim' || stage.kind === 'robKong') && stage.responded) return <Hint text={T.claimWaiting} />;
 
   if (stage.kind === 'turn' && stage.seat === view.seat && legal.discard) {
     const selected = selectedTiles.length === 1 ? selectedTiles[0] : null;
@@ -117,13 +126,13 @@ export function ActionBar({ view, selectedTiles, tileWidth, onAct, onHint, claim
     return (
       <Bar>
         {choice === null && <Hint text={voidFirst ? T.voidFirst : T.discardHint} />}
-        <Btn icon={Lightbulb} label={T.hint} onPress={onHint} />
-        {legal.zimo && <Btn label={T.zimo} big danger onPress={() => onAct({ type: 'zimo' })} />}
+        <Btn icon={Lightbulb} label={T.hint} disabled={locked} onPress={onHint} />
+        {legal.zimo && <Btn label={T.zimo} disabled={locked || !armed} big danger onPress={() => onAct({ type: 'zimo' })} />}
         {legal.selfKong?.map((tile) => (
-          <Btn key={tile} big kong label={`${T.kong} ${T.tileShort((tile % 9) + 1, TILE_SUITS[suitOf(tile)])}`} onPress={() => onAct({ type: 'selfKong', tile })} />
+          <Btn key={tile} disabled={locked || !armed} big kong label={`${T.kong} ${T.tileSpoken(rankOf(tile), suitOf(tile))}`} onPress={() => onAct({ type: 'selfKong', tile })} />
         ))}
         {choice !== null && (
-          <Btn label={T.discard + ' ' + T.tileShort(rankOf(choice), TILE_SUITS[suitOf(choice)])} tile={choice} primary onPress={() => onAct({ type: 'discard', tile: choice })} />
+          <Btn label={T.discard + ' ' + T.tileSpoken(rankOf(choice), suitOf(choice))} tile={choice} disabled={locked} primary onPress={() => onAct({ type: 'discard', tile: choice })} />
         )}
       </Bar>
     );
@@ -144,10 +153,12 @@ const CLAIM_STYLE: Record<ClaimOption, { fill: string; edge: string; ink: string
 const CLAIM_LABEL: Record<ClaimOption, () => string> = { hu: () => T.hu, kong: () => T.kong, pong: () => T.pong, pass: () => T.pass };
 
 /** Size of the claim fan for a given hand tile width (the table keeps other things clear of it). */
-export function claimFanSize(tileWidth: number): { button: number; radius: number; width: number } {
+export function claimFanSize(tileWidth: number) {
   const button = Math.round(Math.max(50, tileWidth * 1.15));
   const radius = Math.round(button * 1.3);
-  return { button, radius, width: radius * 2 + button + 8 };
+  const centerTile = Math.round(tileWidth * 0.85);
+  const height = radius + button / 2 + centerTile * 1.4 * 0.5 + 12;
+  return { button, radius, centerTile, height, width: radius * 2 + button + 8 };
 }
 
 /**
@@ -156,6 +167,8 @@ export function claimFanSize(tileWidth: number): { button: number; radius: numbe
  * so the table layout doesn't jump when a claim comes up.
  */
 function ClaimFan({
+  inline,
+  disabled,
   tile,
   tileWidth,
   options,
@@ -163,24 +176,27 @@ function ClaimFan({
   onAct,
   onHint,
 }: {
+  inline: boolean;
+  disabled: boolean;
   tile: Tile;
   tileWidth: number;
   options: ClaimOption[];
-  suggested: string | null;
+  suggested: ClaimOption | null;
   onAct(type: ClaimOption): void;
   onHint(): void;
 }) {
   const countdown = useSeconds('claim');
-  const { button, radius, width } = claimFanSize(tileWidth);
-  const centerTile = Math.round(tileWidth * 0.85);
-  const height = radius + button / 2 + centerTile * 1.4 * 0.5 + 12;
+  const suggestion = suggested ? T.hintClaim(CLAIM_LABEL[suggested]()) : '';
+  const { button, radius, width, centerTile, height } = claimFanSize(inline ? 32 : tileWidth);
   const cx = width / 2;
   const cy = height - (centerTile * 1.36) / 2 - 4;
   // Spread over an arc from upper left (165°) to upper right (15°), so even two options form a fan.
   const angles = options.length === 1 ? [90] : options.map((_, i) => 165 - (150 * i) / (options.length - 1));
   return (
-    <View style={[styles.fan, { width, height }]} pointerEvents="box-none">
-      <View style={[styles.fanTile, { left: cx - centerTile / 2, top: cy - (centerTile * 1.36) / 2 }]}>
+    <View style={inline ? styles.claimRow : [styles.fan, { width, height }]} pointerEvents="box-none">
+      {/* Reserve the label before the choices so requesting a hint never moves a target. */}
+      {inline && <Text accessibilityLiveRegion="polite" style={styles.inlineSuggestion}>{suggestion}</Text>}
+      <View style={inline ? undefined : [styles.fanTile, { left: cx - centerTile / 2, top: cy - (centerTile * 1.36) / 2 }]}>
         <TileView tile={tile} width={centerTile} highlighted />
       </View>
       {options.map((option, i) => {
@@ -195,25 +211,31 @@ function ClaimFan({
           <Pressable
             key={option}
             accessibilityRole="button"
-            accessibilityLabel={label}
+            disabled={disabled}
+            accessibilityState={{ disabled }}
+            accessibilityLabel={`${label} · ${T.tileSpoken(rankOf(tile), suitOf(tile))}`}
             onPress={() => {
               playSfx('tap', 0.5);
               onAct(option);
             }}
             style={({ pressed }) => [
               styles.fanButton,
+              !inline && {
+                position: 'absolute',
+                left: cx + radius * Math.cos(a) - size / 2,
+                top: cy - radius * Math.sin(a) - size / 2,
+              },
               {
                 width: size,
                 height: size,
                 borderRadius: size / 2,
-                left: cx + radius * Math.cos(a) - size / 2,
-                top: cy - radius * Math.sin(a) - size / 2,
                 backgroundColor: look.fill,
                 borderColor: look.edge,
                 borderWidth: option === 'pass' ? 2 : 0,
                 borderBottomWidth: option === 'pass' ? 2 : 5,
               },
               isSuggested && styles.fanSuggested,
+              disabled && { opacity: 0.55 },
               pressed && pressFeedback,
             ]}
           >
@@ -223,16 +245,16 @@ function ClaimFan({
           </Pressable>
         );
       })}
-      <Pressable accessibilityRole="button" accessibilityLabel={T.hint} onPress={onHint} style={({ pressed }) => [styles.fanHint, pressed && pressFeedback]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={T.hint} disabled={disabled} onPress={onHint} style={({ pressed }) => [styles.fanHint, inline && styles.inlineHint, pressed && pressFeedback]}>
         <Lightbulb size={19} color="#ffe19b" />
       </Pressable>
       {/* Seconds left to decide, right next to the choices (turns red for the last five) */}
       {countdown !== null && (
-        <View style={[styles.fanTimer, countdown <= 5 && styles.fanTimerLow]}>
+        <View style={[styles.fanTimer, inline && styles.inlineHint, countdown <= 5 && styles.fanTimerLow]}>
           <Text style={styles.fanTimerText}>{countdown}</Text>
         </View>
       )}
-      {suggested && <Text style={styles.fanSuggestion}>{T.hintClaim(CLAIM_LABEL[suggested as ClaimOption]?.() ?? T.pass)}</Text>}
+      {!inline && !!suggestion && <Text accessibilityLiveRegion="polite" style={styles.fanSuggestion}>{suggestion}</Text>}
     </View>
   );
 }
@@ -295,8 +317,8 @@ export function Btn({ silent, icon: Icon, iconOnly, tile, label, onPress, disabl
 const styles = StyleSheet.create({
   fan: { position: 'absolute', right: 0, bottom: 0 },
   fanTile: { position: 'absolute' },
+  claimRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 },
   fanButton: {
-    position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -306,6 +328,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   fanSuggested: { shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 14, borderColor: colors.gold, borderWidth: 3 },
+  inlineHint: { position: 'relative', width: 42, height: 42 },
+  inlineSuggestion: { color: colors.highlight, fontWeight: '800', fontSize: 13, width: 116, textAlign: 'right' },
   fanText: { fontWeight: '900' },
   fanHint: { position: 'absolute', right: 0, top: 0, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
   fanTimer: { position: 'absolute', left: 0, top: 0, minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 6, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },

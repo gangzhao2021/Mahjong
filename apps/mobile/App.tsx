@@ -115,6 +115,16 @@ function Main() {
   }, []);
 
   const game = useGame(token ?? null, logout);
+  // Lock inputs immediately, but avoid flashing a toast on normal round trips.
+  const [slowResponse, setSlowResponse] = useState(false);
+  useEffect(() => {
+    if (!game.waiting) {
+      setSlowResponse(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowResponse(true), 650);
+    return () => clearTimeout(timer);
+  }, [game.waiting]);
   // An invite link (app or ?room= on the web) joins that friend room once signed in and not mid-game.
   const invite = usePendingInvite();
   const { joinFriendRoom } = game;
@@ -212,7 +222,7 @@ function Main() {
   } else if (historyOpen && !game.table) {
     screen = <HistoryScreen token={token} onClose={() => setHistoryOpen(false)} />;
   } else if (game.table) {
-    screen = <GameScreen key={game.table.gameId} game={{ ...game, table: game.table }} onNewGame={() => start(nextGameOptions(game.table!.stake, lastOptions.current, getSettings().practiceAiLevel))} />;
+    screen = <GameScreen key={game.table.gameId} game={{ ...game, table: game.table }} onNewGame={() => start(nextGameOptions(game.table!, lastOptions.current, getSettings().practiceAiLevel))} />;
   } else {
     screen = (
       <LobbyScreen
@@ -220,6 +230,7 @@ function Main() {
         token={token}
         account={game.account!}
         status={game.status}
+        waiting={game.waiting}
         onRetry={retry}
         onAccount={setAccount}
         onStart={start}
@@ -236,7 +247,7 @@ function Main() {
 
   const recovering = !!token && !!game.account && !!(game.table || game.friendRoom) &&
     game.status !== 'online' && !tutorialOpen && !rulesOpen && (!!game.table || (!accountOpen && !historyOpen));
-  const toast = (game.waiting && !tutorialOpen ? T.waitingResponse : null) ?? errorToast ?? chatToast ?? startToast ?? friendToast ?? noticeToast ?? breakToast ?? rewardToast ?? (game.leftReason ? T.startRejected[game.leftReason] : null);
+  const toast = (game.waiting && slowResponse && !tutorialOpen ? T.waitingResponse : null) ?? errorToast ?? chatToast ?? startToast ?? friendToast ?? noticeToast ?? breakToast ?? rewardToast ?? (game.leftReason ? T.startRejected[game.leftReason] : null);
   const pending = !!game.pendingResult && !game.table;
   const covered = recovering || pending || !!(info && token && game.account && accountOpen && !game.table);
   return (

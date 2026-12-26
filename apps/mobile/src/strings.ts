@@ -17,8 +17,6 @@ const plural = (n: number, unit: string) => Math.abs(n) === 1 ? unit : unit + 's
 
 const zhNames = {
   suits: { 0: '万', 1: '条', 2: '筒' } as Record<Suit, string>,
-  /** Short suit mark printed on tile faces. */
-  tileSuits: { 0: '万', 1: '条', 2: '筒' } as Record<Suit, string>,
   patterns: {
     pingHu: '平胡',
     duiDuiHu: '对对胡',
@@ -59,7 +57,6 @@ const zhNames = {
 
 const enNames: typeof zhNames = {
   suits: { 0: 'Characters', 1: 'Bamboo', 2: 'Dots' },
-  tileSuits: { 0: 'Crak', 1: 'Bam', 2: 'Dot' },
   patterns: {
     pingHu: 'Plain Win',
     duiDuiHu: 'All Pongs',
@@ -137,13 +134,13 @@ const zh = {
   } satisfies Record<ErrorCode, string>,
   waitingResponse: '正在等待服务器确认…',
   reconnectNow: '连接中断，点击重连',
-  swapHint: '已按建议选好三张，可点牌改选（须同一花色）',
+  swapHint: (n: number) => `已选 ${n}/3 张 · 点牌改选，须同花色`,
+  claimWaiting: '已回应，等待其他玩家…',
   swapConfirm: '确认换牌',
   swapWaiting: '等待其他玩家换牌…',
-  dingqueHint: '选择要打缺的花色',
+  dingqueHint: '选缺门（持牌数）',
   dingqueWaiting: '等待其他玩家定缺…',
   voidSuit: (suit: string) => `缺${suit}`,
-  tileShort: (rank: number, suit: string) => `${rank}${suit}`,
   /** A tile's name as said aloud at the table; 一条 is always 幺鸡. */
   tileSpoken: (rank: number, suit: Suit): string => (rank === 1 && suit === 1 ? '幺鸡' : `${RANK_NAMES_ZH[rank - 1]}${zhNames.suits[suit]}`),
   pong: '碰',
@@ -152,7 +149,7 @@ const zh = {
   zimo: '自摸',
   pass: '过',
   discard: '出牌',
-  discardHint: '点两次出牌，或上滑',
+  discardHint: '点两次同一张牌，或上滑出牌',
   voidFirst: '请先打完缺门牌',
   autoPlayOn: '托管中 — 点击取回控制',
   autoPlay: '托管',
@@ -184,7 +181,7 @@ const zh = {
   listSeparator: '　',
   hand: (i: number, n: number) => `第 ${i + 1} / ${n} 局`,
   swapDirection: { clockwise: '顺时针换牌', counterClockwise: '逆时针换牌', opposite: '对家换牌' } as Record<string, string>,
-  swapReceivedFrom: (name: string) => `收到 ${name} 的三张（牌上方空心框）`,
+  swapReceivedFrom: (name: string) => `收到 ${name} 的三张（蓝框）`,
   timeoutWarning: (s: number) => `${s} 秒后将自动出牌`,
   waiting: '听',
   readyMark: '听',
@@ -382,12 +379,13 @@ const zh = {
     kongRefund: (from: string, to: string, n: number) => `退税：${from} 流局时没听牌，退还杠钱 ${formatNumber(n)} 给 ${to}`,
   } as Record<string, (from: string, to: string, n: number) => string>,
   tips: {
-    swap: '换三张：选三张同一花色的牌换给别人。已经帮你选好了，直接点「确认换牌」也行。',
+    swap: '换三张：选三张同一花色的牌交给别人。可以直接确认初始推荐，也可以改选。',
     dingque: '定缺：选一门不要的花色，这门牌要全部打掉才能胡。一般选张数最少的那门。',
     discard: '轮到你出牌：点一张牌选中，再点一次就打出去，也可以把牌往上滑。',
-    claim: '别人打出的这张牌你用得上：可以碰、杠或胡，不要就点「过」。',
+    claim: '选一项操作，或点「过」放弃这张牌。',
     voidFirst: '手里还有缺门的牌，要先把它们打掉。',
-    win: '可以胡了！血战到底：你胡牌后，剩下的人会接着打，直到只剩一家。',
+    win: '可以胡了！胡后其他玩家继续打，直到只剩一家或牌墙摸完。',
+    riverWin: '可以胡了！血流成河胡后仍可再胡，直到牌墙摸完。',
     gotIt: '知道了',
   },
   sound: {
@@ -663,13 +661,13 @@ const en: Strings = {
   } satisfies Record<ErrorCode, string>,
   waitingResponse: 'Waiting for the server…',
   reconnectNow: 'Offline · Reconnect',
-  swapHint: 'Suggested three tiles are selected — tap to change (one suit)',
+  swapHint: (n: number) => `${n}/3 selected · Choose one suit`,
+  claimWaiting: 'Choice sent. Waiting for others…',
   swapConfirm: 'Swap',
   swapWaiting: 'Waiting for the others to swap…',
-  dingqueHint: 'Pick the suit you will give up (void suit)',
+  dingqueHint: 'Pick a void suit (tiles held)',
   dingqueWaiting: 'Waiting for the others to pick their void suit…',
   voidSuit: (suit: string) => `Void: ${suit}`,
-  tileShort: (rank: number, suit: string) => `${rank} ${suit}`,
   tileSpoken: (rank: number, suit: Suit) => `${rank} ${enNames.suits[suit]}`,
   pong: 'Pong',
   kong: 'Kong',
@@ -677,7 +675,7 @@ const en: Strings = {
   zimo: 'Self-draw',
   pass: 'Pass',
   discard: 'Discard',
-  discardHint: 'Tap twice or swipe up',
+  discardHint: 'Tap the same tile twice or swipe up',
   voidFirst: 'Discard your void-suit tiles first',
   autoPlayOn: 'Auto-play on — tap to take back control',
   autoPlay: 'Auto',
@@ -708,7 +706,7 @@ const en: Strings = {
   listSeparator: '  ',
   hand: (i: number, n: number) => `Hand ${i + 1} / ${n}`,
   swapDirection: { clockwise: 'Swap clockwise', counterClockwise: 'Swap counter-clockwise', opposite: 'Swap across' },
-  swapReceivedFrom: (name: string) => `got three from ${name} (outlined above the tile)`,
+  swapReceivedFrom: (name: string) => `3 from ${name} (blue marks)`,
   timeoutWarning: (s: number) => `Auto-move in ${s}s`,
   waiting: 'Waiting on',
   readyMark: 'ready',
@@ -905,12 +903,13 @@ Tap to join: ${url}`,
     kongRefund: (from: string, to: string, n: number) => `Kong refund: ${from} wasn't ready at the draw, returns ${formatNumber(n)} to ${to}`,
   },
   tips: {
-    swap: 'Swap three: pass three tiles of one suit to another player. They are already picked for you, so you can just confirm.',
-    dingque: 'Void suit: pick a suit to give up. You must discard all of it before you can win. Usually pick the suit you hold fewest of.',
-    discard: 'Your turn: tap a tile to select it, tap it again to discard. You can also swipe it up.',
-    claim: 'You can use this discard: pong, kong or win with it, or pass.',
+    swap: 'Swap three tiles of one suit. Confirm the suggested tiles or tap to change them.',
+    dingque: 'Discard all tiles of your void suit before winning. Try the shortest suit.',
+    discard: 'Your turn. Tap to select, then tap again to discard. Or swipe up.',
+    claim: 'Choose an action or pass on this tile.',
     voidFirst: 'You still hold void-suit tiles. Discard those first.',
-    win: 'You can win! Bloody battle: after you win, the others keep playing until only one is left.',
+    win: 'You can win! Others play on until one is left or the wall runs out.',
+    riverWin: 'You can win again in Endless river until the wall runs out.',
     gotIt: 'Got it',
   },
   sound: {
@@ -938,7 +937,7 @@ Tap to join: ${url}`,
   chat: 'Chat',
   report: 'Report',
   bubbleReportHint: 'Long-press to report this line',
-  aiNotice: 'This table includes AI players. Their dialogue is AI-generated for fun. Press and hold a bubble to report it.',
+  aiNotice: 'AI players use AI-generated chat for fun. Hold a bubble to report it.',
   aiNoticeOk: 'Got it',
   block: 'Block',
   reported: 'Reported',
@@ -1144,7 +1143,6 @@ Tap to join: ${url}`,
 };
 
 export const SUIT_NAMES: Record<Suit, string> = { ...zhNames.suits };
-export const TILE_SUITS: Record<Suit, string> = { ...zhNames.tileSuits };
 /** Chinese numerals, printed on Characters tiles in every language. */
 export const RANK_NAMES_ZH: readonly string[] = [...'一二三四五六七八九'];
 export const PATTERN_NAMES: Record<Pattern, string> = { ...zhNames.patterns };
@@ -1187,7 +1185,6 @@ export function setLocale(locale: Locale): void {
   const names = locale === 'en' ? enNames : zhNames;
   Object.assign(T, locale === 'en' ? en : zh);
   Object.assign(SUIT_NAMES, names.suits);
-  Object.assign(TILE_SUITS, names.tileSuits);
   Object.assign(PATTERN_NAMES, names.patterns);
   Object.assign(PAYMENT_NAMES, names.payments);
 }

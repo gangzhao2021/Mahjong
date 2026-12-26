@@ -146,7 +146,7 @@ function LessonView({ lesson, onExit, onComplete, onFinish }: { lesson: Lesson; 
       </View>
     </View>
   );
-  return <GameScreen game={t.game} onNewGame={() => undefined} lesson={{ coach, interactive: !!step?.expect && !t.busy }} />;
+  return <GameScreen game={t.game} onNewGame={() => undefined} lesson={{ coach, showHint: t.showHint, interactive: !!step?.expect && !t.busy }} />;
 }
 
 const styles = StyleSheet.create({

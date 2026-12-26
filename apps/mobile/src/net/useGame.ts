@@ -202,7 +202,11 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
             setState((s) => ({
               ...s,
               account: s.account ? { ...s.account, balance: msg.balance } : s.account,
-              lastWallet: msg.change ? { ...msg.change, gameId: s.table?.gameId ?? null } : s.lastWallet,
+              // Old servers omitted the game ID. A late payout still updates the account,
+              // but must not replace the active game's settlement.
+              lastWallet: msg.change && (!msg.change.gameId || msg.change.gameId === s.table?.gameId)
+                ? { ...msg.change, gameId: msg.change.gameId ?? s.table?.gameId ?? null }
+                : s.lastWallet,
             }));
             break;
           case 'friendRoom':
@@ -258,11 +262,15 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
     session.current?.send(m);
   }, []);
   const renderedKey = tableKey(state.table);
+  // A result button can still release after the next hand has already arrived.
+  const sendForView = useCallback((message: ClientMessage) => {
+    if (tableKey(tableRef.current) === renderedKey) send(message);
+  }, [renderedKey, send]);
 
   return {
     ...state,
     retryConnection: useCallback(() => session.current?.retry(), []),
-    startGame: useCallback((options) => send({ type: 'startGame', options }), [send]),
+    startGame: useCallback((options) => sendForView({ type: 'startGame', options }), [sendForView]),
     act: useCallback(
       (action) => {
         const table = tableRef.current;
@@ -279,8 +287,8 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
     joinFriendRoom: useCallback((code) => send({ type: 'joinFriendRoom', code }), [send]),
     leaveFriendRoom: useCallback(() => send({ type: 'leaveFriendRoom' }), [send]),
     startFriendRoom: useCallback((fillWithAi) => send({ type: 'startFriendRoom', fillWithAi }), [send]),
-    skipToResults: useCallback(() => send({ type: 'skipToResults' }), [send]),
-    nextHand: useCallback(() => send({ type: 'nextHand' }), [send]),
+    skipToResults: useCallback(() => sendForView({ type: 'skipToResults' }), [sendForView]),
+    nextHand: useCallback(() => sendForView({ type: 'nextHand' }), [sendForView]),
     leaveGame: useCallback(() => send({ type: 'leaveGame' }), [send]),
     clearError: useCallback(() => setState((s) => ({ ...s, error: null })), []),
     sendChat: useCallback((text, target) => send({ type: 'chat', text, target }), [send]),

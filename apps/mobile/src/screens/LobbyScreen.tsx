@@ -26,6 +26,7 @@ interface Props {
   token: string;
   account: AccountSummary;
   status: ConnectionStatus;
+  waiting: boolean;
   onRetry(): void;
   onAccount(account: AccountSummary): void;
   onStart(options: GameOptions): void;
@@ -50,7 +51,7 @@ const TIER: Record<string, { fill: string; rim: string; ink: string }> = {
 const TIER_FALLBACK = { fill: '#607d8b', rim: '#cfd8dc', ink: '#fff' };
 const LESSON_COUNT = 6;
 
-export function LobbyScreen({ info, token, account, status, onRetry, onAccount, onStart, onOpenAccount, onOpenTutorial, onOpenHistory, onOpenRules, friendRoom, friend, tutorialDone }: Props) {
+export function LobbyScreen({ info, token, account, status, waiting, onRetry, onAccount, onStart, onOpenAccount, onOpenTutorial, onOpenHistory, onOpenRules, friendRoom, friend, tutorialDone }: Props) {
   const [privateOpen, setPrivateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
@@ -106,12 +107,12 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
         ? T.noCoins
         : `${T.baseScoreN(t.baseScore)} · ${T.minCoinsN(t.minCoins)}`;
     return (
-      <View key={t.id} style={[styles.card, single && styles.singleCard, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || !affordable || blocked) && styles.disabled]}>
+      <View key={t.id} style={[styles.card, single && styles.singleCard, narrow && styles.cardNarrow, t.id === quick.id && styles.recommended, { minHeight: cardHeight }, (!online || waiting || !affordable || blocked) && styles.disabled]}>
         {/* The practice card holds a button of its own and buttons can't nest, so the card's tap target is a sibling behind the content */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${tableName(t)}, ${cardInfo}`}
-          disabled={!online || blocked || !affordable}
+          disabled={!online || waiting || blocked || !affordable}
           onPress={() => play(t.id)}
           style={({ pressed }) => [styles.cardTap, pressed && styles.cardDown]}
         />
@@ -185,9 +186,9 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
       </View>
       <Pressable
         accessibilityRole="button"
-        disabled={!online || blocked}
+        disabled={!online || waiting || blocked}
         onPress={() => play(quick.id)}
-        style={({ pressed }) => [styles.quick, (!online || blocked) && styles.quickDisabled, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.quick, (!online || waiting || blocked) && styles.quickDisabled, pressed && styles.pressed]}
       >
         <View style={styles.inline}>
           <Play size={18} color={colors.ink} fill={colors.ink} />
@@ -225,9 +226,9 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
       <View style={single ? styles.grid : styles.roomRow}>
         <Pressable
           accessibilityRole="button"
-          disabled={!online || blocked}
+          disabled={!online || waiting || blocked}
           onPress={() => setPrivateOpen(true)}
-          style={({ pressed }) => [styles.private, single && styles.singleCard, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.private, single && styles.singleCard, (!online || waiting || blocked) && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
             <View style={styles.inline}><House size={16} color={colors.highlight} /><Text style={styles.privateName}>{T.privateRoom}</Text></View>
@@ -239,9 +240,9 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          disabled={!online || blocked}
+          disabled={!online || waiting || blocked}
           onPress={() => setFriendOpen(true)}
-          style={({ pressed }) => [styles.private, single && styles.singleCard, (!online || blocked) && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.private, single && styles.singleCard, (!online || waiting || blocked) && styles.disabled, pressed && styles.pressed]}
         >
           <View style={styles.privateLines}>
             <View style={styles.inline}><Users size={16} color={colors.highlight} /><Text style={styles.privateName}>{T.friend.entry}</Text></View>

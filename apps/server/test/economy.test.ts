@@ -151,6 +151,7 @@ describe('coin settlement', () => {
     const ledger = await server.services.wallet.history(welcome.playerId);
     const settlements = ledger.filter((e) => e.type === 'handSettlement');
     expect(settlements.length).toBe(walletMsgs.length);
+    for (const message of walletMsgs) expect(message.change?.gameId).toBe(final.table.gameId);
     const total = settlements.reduce((a, e) => a + e.amount, 0);
     expect(summary.summary.coinChange).toBe(total);
     expect(summary.summary.handsPlayed).toBe(4);
