@@ -17,7 +17,7 @@ import { scheduleReview, type ReviewNote } from '../game/review';
 import { api } from '../net/api';
 import { formatDelta, formatNumber, formatDateTime, getLocale, SUIT_NAMES, T } from '../strings';
 
-export function HistoryScreen({ token, onClose }: { token: string; onClose(): void }) {
+export function HistoryScreen({ handsPlayed, token, onClose }: { handsPlayed?: number; token: string; onClose(): void }) {
   const { width, height } = useViewport();
   const [stats, setStats] = useState<PlayerStats | null>(null);
   const [hands, setHands] = useState<HandHistoryEntry[] | null>(null);
@@ -42,7 +42,7 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
     return () => {
       live = false;
     };
-  }, [token, attempt]);
+  }, [token, attempt, handsPlayed]);
 
   if (replay) return <ReplayView {...replay} onClose={() => setReplay(null)} />;
 
@@ -91,6 +91,7 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
                       {T.record.handOf(h.handIndex)} · {h.myWin ? T.record.won(h.myWin.fan, h.myWin.selfDraw) : h.reason === 'wallExhausted' ? T.wallExhausted : T.noWin}
                     </Text>
                     <Text style={styles.when}>{formatDateTime(h.endedAt)}</Text>
+                    {h.coins !== undefined && <Text style={styles.when}>{T.handCoins(h.coins)}</Text>}
                   </View>
                   <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{formatDelta(delta)}</Text>
                   {opening === h ? <ActivityIndicator color={colors.highlight} /> : <ChevronRight size={18} color={colors.subtle} />}
@@ -127,13 +128,14 @@ function Regular({ r }: { r: CharacterRelation }) {
 
 function Stats({ stats }: { stats: PlayerStats }) {
   const { width, height, fontScale, large } = useViewport();
-  const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '—');
+  // Multiple wins or deal-ins in a single hand are possible.
+  const perHundred = (n: number) => stats.handsPlayed > 0 ? formatNumber(Math.round(n * 100 / stats.handsPlayed)) : '—';
   const cells = [
     [T.record.games, formatNumber(stats.gamesPlayed)],
     [T.record.hands, formatNumber(stats.handsPlayed)],
-    [T.record.winRate, pct(stats.wins, stats.handsPlayed)],
+    [T.record.winRate, perHundred(stats.wins)],
     [T.record.selfDraws, formatNumber(stats.selfDraws)],
-    [T.record.dealInRate, pct(stats.dealIns, stats.handsPlayed)],
+    [T.record.dealInRate, perHundred(stats.dealIns)],
     [T.record.bestFan, stats.bestFan === null ? '—' : T.fan(stats.bestFan)],
   ];
   // Choose one column count for both rows, including space for grouping separators.

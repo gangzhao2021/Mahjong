@@ -17,6 +17,7 @@ export interface LedgerEntry {
 }
 
 export interface WalletChange {
+  ledgerId: number;
   /** Amount actually applied (a loss may be capped at the balance). */
   applied: number;
   requested: number;
@@ -46,28 +47,38 @@ export class Wallet {
    */
   async apply(playerId: string, amount: number, type: LedgerType, ref: string | null, meta: unknown = null, q?: Queryable): Promise<WalletChange> {
     const run = async (t: Queryable): Promise<WalletChange> => {
-      if (ref !== null) {
-        const seen = await t.query<{ amount: string; balance_after: string }>(
-          'SELECT amount, balance_after FROM ledger WHERE player_id = $1 AND type = $2 AND ref = $3',
-          [playerId, type, ref],
-        );
-        if (seen.length) {
-          return { applied: Number(seen[0].amount), requested: amount, balance: await this.balance(playerId, t), duplicate: true };
-        }
-      }
+      // Serialize by wallet before checking the reference. A concurrent retry must
+      // see the committed row instead of racing the unique index.
       const rows = await t.query<{ balance: string }>('SELECT balance FROM wallets WHERE player_id = $1 FOR UPDATE', [playerId]);
       if (!rows.length) throw new Error(`No wallet for ${playerId}`);
+      if (ref !== null) {
+        const [seen] = await t.query<{ amount: string }>(
+          'SELECT amount FROM ledger WHERE player_id = $1 AND type = $2 AND ref = $3',
+          [playerId, type, ref],
+        );
+        if (seen) {
+          return { applied: Number(seen.amount), requested: amount, ...await this.snapshot(playerId, t), duplicate: true };
+        }
+      }
       const before = Number(rows[0].balance);
       const applied = Math.max(amount, -before);
       const after = before + applied;
       await t.query('UPDATE wallets SET balance = $2 WHERE player_id = $1', [playerId, after]);
-      await t.query(
-        'INSERT INTO ledger (player_id, type, amount, balance_after, ref, meta) VALUES ($1, $2, $3, $4, $5, $6)',
+      const [entry] = await t.query<{ id: string }>(
+        'INSERT INTO ledger (player_id, type, amount, balance_after, ref, meta) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
         [playerId, type, applied, after, ref, meta === null ? null : JSON.stringify(meta)],
       );
-      return { applied, requested: amount, balance: after, duplicate: false };
+      return { ledgerId: Number(entry.id), applied, requested: amount, balance: after, duplicate: false };
     };
     return q ? run(q) : this.db.tx(run);
+  }
+
+  async snapshot(playerId: string, q: Queryable = this.db): Promise<{ balance: number; ledgerId: number }> {
+    const [row] = await q.query<{ balance: string; latest: string }>(
+      'SELECT balance, (SELECT max(id) FROM ledger WHERE player_id = $1) AS latest FROM wallets WHERE player_id = $1',
+      [playerId],
+    );
+    return { balance: Number(row?.balance ?? 0), ledgerId: Number(row?.latest ?? 0) };
   }
 
   async history(playerId: string, limit = 50): Promise<LedgerEntry[]> {

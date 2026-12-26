@@ -28,7 +28,7 @@ import {
   type Seed,
 } from '@mahjong/engine';
 import type { BanterLevel, Character, CharacterMemory, DialogueSettings, Language, Moderator, Personality, Speaker, StickerId } from '@mahjong/dialogue';
-import type { ChatEntry, DealProof, GameSummary, SeatInfo, ServerMessage, StakeInfo, TableSnapshot, TimerInfo, TimerKind } from '@mahjong/protocol';
+import type { ChatEntry, DealProof, GameSummary, RankResult, SeatInfo, ServerMessage, StakeInfo, TableSnapshot, TimerInfo, TimerKind } from '@mahjong/protocol';
 import type { WebSocket } from 'ws';
 import type { ServerConfig } from './config';
 import type { LlmProvider } from './llm/provider';
@@ -146,6 +146,9 @@ export class Room {
   private closed = false;
   private readonly talk: TableTalk;
   private coinChange = 0;
+  private settledHand?: { index: number; amount: number };
+  rankResult?: RankResult;
+  historySaved: Promise<void> = Promise.resolve();
   /** A restored room waits for its player (or the grace period) before play continues. */
   private paused = false;
   private graceTimer: NodeJS.Timeout | null = null;
@@ -469,8 +472,9 @@ export class Room {
   }
 
   /** Records settled coins (for display); called by the lobby after the wallet update. Returns the game total. */
-  addCoinChange(amount: number): number {
-    this.coinChange += amount;
+  recordSettlement(index: number, amount: number, duplicate: boolean): number {
+    this.settledHand = { index, amount };
+    if (!duplicate) this.coinChange += amount;
     return this.coinChange;
   }
 
@@ -482,10 +486,6 @@ export class Room {
   /** Final game totals per seat. */
   get totals(): readonly number[] {
     return this.game.totals;
-  }
-
-  get coinTotal(): number {
-    return this.coinChange;
   }
 
   summary(seat: Seat = this.humanSeat): GameSummary {
@@ -563,10 +563,10 @@ export class Room {
       this.log.result = this.hand.result;
       this.log.endedAt = new Date().toISOString();
       // Every real player gets the hand in their own history.
-      for (const h of this.humans) {
+      this.historySaved = Promise.all(this.humans.map(async (h) => {
         const log = { ...this.log, playerId: h.ctrl.playerId, mySeat: h.seat };
-        void this.opts.store.save(log).catch((err) => console.error('Failed to save hand log', err));
-      }
+        await this.opts.store.save(log).catch((err) => console.error('Failed to save hand log', err));
+      })).then(() => undefined);
     }
     this.publish(events);
     // After publishing, so the final table reaches players before anything settlement sends (e.g. the game summary).
@@ -707,6 +707,8 @@ export class Room {
       view: viewFor(this.hand, seat),
       timer,
       autoPlay: h?.autoPlay ?? false,
+      ...(this.settledHand?.index === this.handIndex ? { handCoins: this.settledHand.amount } : {}),
+      ...(this.rankResult ? { rankResult: this.rankResult } : {}),
       readyForNextHand: h?.ready ?? false,
       fastForward: this.fastForward,
       fastPace: this.fastPace,

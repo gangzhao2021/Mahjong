@@ -1,5 +1,5 @@
 import type { ServerMessage } from '@mahjong/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ageOn, loadChinaConfig, minorWindowEnd, parseIdNumber } from '../src/china/compliance';
 import { openDb } from '../src/db/db';
 import { gameDay, loadEconomyConfig, validateEconomy, type EconomyConfig } from '../src/economy/config';
@@ -16,7 +16,10 @@ describe('wallet and ledger (PRD §21)', () => {
     await db.query("INSERT INTO players (id, nickname, avatar) VALUES ('p1', 'n', 'a')");
     await db.tx((q) => wallet.open(q, 'p1', 100));
 
-    expect(await wallet.apply('p1', -30, 'handSettlement', 'g:0')).toMatchObject({ applied: -30, balance: 70, duplicate: false });
+    const concurrent = await Promise.all(Array.from({ length: 4 }, () => wallet.apply('p1', -30, 'handSettlement', 'g:0')));
+    expect(concurrent.filter((c) => !c.duplicate)).toHaveLength(1);
+    expect(new Set(concurrent.map((c) => c.ledgerId)).size).toBe(1);
+    expect(concurrent[0]).toMatchObject({ applied: -30, balance: 70 });
     expect(await wallet.apply('p1', -30, 'handSettlement', 'g:0')).toMatchObject({ applied: -30, balance: 70, duplicate: true });
     expect(await wallet.apply('p1', -500, 'handSettlement', 'g:1')).toMatchObject({ applied: -70, requested: -500, balance: 0 });
     expect(await wallet.apply('p1', 40, 'handSettlement', 'g:2')).toMatchObject({ applied: 40, balance: 40 });
@@ -39,12 +42,16 @@ describe('login rewards (PRD §24)', () => {
     const token = await guestLogin(server, 'device-reward');
     const claim = () => api(server, 'POST', '/rewards/claim', {}, token);
 
-    expect((await claim()).body.amount).toBe(1000);
+    const claims = await Promise.all([claim(), claim(), claim()]);
+    expect(claims.map((c) => c.status).sort()).toEqual([200, 409, 409]);
+    expect(claims.find((c) => c.status === 200)?.body.amount).toBe(1000);
     expect((await claim()).body).toEqual({ error: 'alreadyClaimed' });
     now = new Date('2026-10-07T19:59:00Z'); // 03:59 next day in UTC+8: still the same game day
     expect((await claim()).status).toBe(409);
     now = new Date('2026-10-07T20:00:00Z'); // 04:00 UTC+8: new game day
     expect((await claim()).body.amount).toBe(1200);
+    now = new Date('2026-10-07T19:59:00Z');
+    expect((await claim()).status).toBe(409);
     now = new Date('2026-10-20T00:00:00Z'); // missed many days: progress is kept
     expect((await claim()).body.amount).toBe(1500);
 
@@ -155,11 +162,48 @@ describe('coin settlement', () => {
     const total = settlements.reduce((a, e) => a + e.amount, 0);
     expect(summary.summary.coinChange).toBe(total);
     expect(summary.summary.handsPlayed).toBe(4);
+    const history = await server.services.history.list(welcome.playerId);
+    expect(history).toHaveLength(4);
+    expect(history.reduce((sum, h) => sum + (h.coins ?? 0), 0)).toBe(total);
+    expect(await server.services.history.stats(welcome.playerId)).toMatchObject({ handsPlayed: 4, gamesPlayed: 1 });
+    expect(await server.services.wallet.snapshot(welcome.playerId)).toMatchObject({ ledgerId: ledger[0].id, balance: ledger[0].balanceAfter });
     // Task and achievement rewards are paid on top of hand settlement.
     const rewards = ledger.filter((e) => e.type === 'achievementReward').reduce((a, e) => a + e.amount, 0);
     expect(await server.services.wallet.balance(welcome.playerId)).toBe(20000 + total + rewards);
     // Each hand's coins = points × multiplier (no cap needed with a full balance).
     for (const e of settlements) expect((e.meta as { points: number }).points * 1).toBe(e.amount);
+  });
+
+  it('does not count an earlier hand as the final game when payouts lag behind play', async () => {
+    const server = await startServer(FAST);
+    const client = await Client.connect(server);
+    const { playerId } = await client.hello('device-delayed-settlement');
+    const memory = server.services.memory;
+    const record = memory.recordHand.bind(memory);
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(memory, 'recordHand').mockImplementationOnce(async (...args) => {
+      await hold;
+      return record(...args);
+    });
+    playAsBot(client);
+    client.send({ type: 'startGame', options: { private: { handsPerGame: 2, baseScore: 1 } } });
+    try {
+      await client.next(gameOver);
+    } finally {
+      release();
+    }
+    const progress = await client.next((m): m is Extract<ServerMessage, { type: 'progress' }> => m.type === 'progress' && m.handsPlayed === 2);
+    expect(progress.gamesPlayed).toBe(1);
+    expect(client.messages.filter((m) => m.type === 'gameSummary')).toHaveLength(1);
+    const history = await server.services.history.list(playerId);
+    expect(history).toHaveLength(2);
+    const reconnect = await Client.connect(server);
+    const welcome = await reconnect.hello('device-delayed-settlement');
+    expect(welcome.account.balance).toBe(await server.services.wallet.balance(playerId));
+    const snapshot = (await reconnect.next(isTable)).table;
+    expect(snapshot.coinChange).toBe(history.reduce((total, h) => total + (h.coins ?? 0), 0));
+    expect(snapshot.handCoins).toBe(history[0].coins);
   });
 
   it('the practice table never touches coins', async () => {

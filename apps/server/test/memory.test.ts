@@ -28,6 +28,18 @@ const delta = (over: Partial<RelationshipDelta> = {}): RelationshipDelta => ({
 const noStats = { dealIns: 0, wins: 0, selfDraws: 0, bigWins: 0, huaZhu: 0 };
 
 describe('memory store', () => {
+  it('counts each restored hand and game once without creating AI relationships', async () => {
+    const { db, store } = await storeWithPlayer();
+    for (const index of [0, 1, 1, 0]) {
+      await store.recordHand('p1', 'game', [], [], { ...noStats, wins: 1 }, index);
+    }
+    await store.finishGame('p1', [], 'game');
+    await store.finishGame('p1', [], 'game');
+    expect(await store.stats('p1')).toMatchObject({ handsPlayed: 2, gamesPlayed: 1, wins: 2 });
+    expect(await db.query('SELECT * FROM relationships')).toHaveLength(0);
+    await db.close();
+  });
+
   it('accumulates a relationship and fades rivalry and grudges over time', async () => {
     let now = new Date('2026-10-07T00:00:00Z');
     const { store } = await storeWithPlayer(() => now);

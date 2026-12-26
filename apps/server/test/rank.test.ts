@@ -31,15 +31,19 @@ describe('ranked games', () => {
     const server = await startServer({ ...FAST, timers: { ...FAST.timers, discardMs: 5_000, claimMs: 5_000, swapMs: 5_000, dingqueMs: 5_000 } });
     const token = await guestLogin(server, 'device-rank');
     const client = await Client.connect(server);
-    await client.helloWithToken(token);
+    const { playerId } = await client.helloWithToken(token);
     playAsBot(client);
     client.send({ type: 'startGame', options: { tableId: 'low' } });
     await client.next(gameOver);
     const msg = await client.next((m): m is Extract<ServerMessage, { type: 'rank' }> => m.type === 'rank');
     expect(msg.result.place).toBeGreaterThanOrEqual(1);
+    expect(msg.rankVersion).toBe(1);
+    const table = client.messages.find(gameOver)!.table;
+    expect(await server.services.ranks.recordGame(playerId, table.gameId, table.stake, table.totals, table.mySeat)).toBeNull();
     expect(msg.result.after.points).toBe(msg.result.before.points + msg.result.change);
 
     const account = await api<{ account: AccountSummary }>(server, 'GET', '/account', undefined, token);
+    expect(account.body.account.rankVersion).toBe(1);
     expect(account.body.account.rank.points).toBe(msg.result.after.points);
   });
 });

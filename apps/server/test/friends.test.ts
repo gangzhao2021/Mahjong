@@ -175,6 +175,8 @@ describe('friend rooms', () => {
     expect(summaries.map((s) => s.summary.mySeat)).toEqual([0, 1]);
     const [entry] = await server.services.history.list(guestAccount.playerId);
     expect(entry.mySeat).toBe(1);
+    expect(await server.services.history.stats(guestAccount.playerId)).toMatchObject({ gamesPlayed: 1, handsPlayed: 1 });
+    expect(entry.coins).toBeUndefined();
     expect((await server.services.history.replay(guestAccount.playerId, entry.gameId, entry.handIndex))?.mySeat).toBe(1);
     friend.send({ type: 'leaveGame' });
     await friend.next((m): m is ServerMessage => m.type === 'left');

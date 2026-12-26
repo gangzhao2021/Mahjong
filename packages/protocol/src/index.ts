@@ -102,6 +102,9 @@ export interface RankResult {
 }
 
 export interface AccountSummary {
+  /** Monotonic per-account versions for merging HTTP and live updates. */
+  ledgerId?: number;
+  rankVersion?: number;
   playerId: string;
   nickname: string;
   avatar: string;
@@ -203,6 +206,8 @@ export interface GameSummary {
 
 /** One finished hand in the player's history list. */
 export interface HandHistoryEntry {
+  /** Actual wallet delta, excluding rewards. Absent if no ledger entry exists. */
+  coins?: number;
   gameId: string;
   handIndex: number;
   endedAt: number;
@@ -322,6 +327,9 @@ export interface TimerInfo {
 }
 
 export interface TableSnapshot {
+  /** Applied coins for this hand, including a balance-capped loss, after settlement. */
+  handCoins?: number;
+  rankResult?: RankResult;
   waitingForPlayers?: boolean;
   gameId: string;
   /** Index of the hand being played (0-based). */
@@ -398,13 +406,14 @@ export type ServerMessage =
   | { type: 'table'; table: TableSnapshot; events: GameEvent[] }
   | { type: 'left'; reason?: 'user' | 'minorTimeLimit' | 'guestTrialOver' }
   /** `gameTotal`: the player's net coins over the current game so far. */
-  | { type: 'rank'; result: RankResult }
+  | { type: 'progress'; gamesPlayed: number; handsPlayed: number }
+  | { type: 'rank'; result: RankResult; rankVersion?: number }
   /** The waiting room this player is in (null once they leave or the game starts). */
   | { type: 'friendRoom'; room: FriendRoomInfo | null }
   | { type: 'friendRoomRejected'; reason: FriendRoomRejection; detail?: string }
   /** Rewards paid automatically (achievements after a hand, the login reward on the first visit of the day). */
-  | { type: 'rewards'; items: EarnedReward[]; balance: number }
-  | { type: 'wallet'; balance: number; change: { gameId?: string; amount: number; requested: number; handIndex: number; gameTotal: number } | null }
+  | { type: 'rewards'; ledgerId?: number; items: EarnedReward[]; balance: number }
+  | { type: 'wallet'; ledgerId?: number; balance: number; change: { gameId?: string; amount: number; requested: number; handIndex: number; gameTotal: number } | null }
   | { type: 'startRejected'; reason: StartRejection; detail?: string }
   | { type: 'pendingResult'; summary: GameSummary }
   | { type: 'gameSummary'; summary: GameSummary }

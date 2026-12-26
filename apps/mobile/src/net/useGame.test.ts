@@ -78,3 +78,21 @@ it('does not roll back the hand or carry old events across hands', () => {
   expect(state.lastWallet).toMatchObject({ gameId: 'test', amount: 20 });
   cleanup();
 });
+
+it('orders wallet and rank revisions independently even across slow HTTP responses', () => {
+  const socket = { close: vi.fn(), onmessage: (_event: { data: string }) => {} };
+  vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
+  const receive = (message: unknown) => socket.onmessage({ data: JSON.stringify(message) });
+  const game = useGame('test-session', vi.fn());
+  const account = { playerId: 'one', ledgerId: 1, rankVersion: 1, rank: { points: 100 }, balance: 1000, gamesPlayed: 1 };
+  receive({ type: 'welcome', playerId: 'one', account, inGame: false });
+  receive({ type: 'wallet', ledgerId: 3, balance: 900 });
+  receive({ type: 'rewards', ledgerId: 2, balance: 1300, items: [] });
+  receive({ type: 'rank', rankVersion: 2, result: { after: { points: 75 } } });
+  receive({ type: 'rank', rankVersion: 1, result: { after: { points: 100 } } });
+  receive({ type: 'progress', handsPlayed: 8, gamesPlayed: 2 });
+  game.setAccount({ ...account, nickname: 'updated' } as NonNullable<GameState['account']>);
+  expect(state.account).toMatchObject({ nickname: 'updated', balance: 900, rank: { points: 75 }, gamesPlayed: 2 });
+  expect(state.handsPlayed).toBe(8);
+  cleanup();
+});

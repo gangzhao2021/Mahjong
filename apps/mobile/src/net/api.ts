@@ -40,6 +40,7 @@ async function request<T>(method: string, path: string, body?: unknown, token?: 
 }
 
 export interface LedgerEntry {
+  meta?: { handIndex?: number; points?: number; stake?: { multiplier: number }; cycleDay?: number; achievement?: string } | null;
   id: number;
   type: 'startingCoins' | 'handSettlement' | 'loginReward' | 'taskReward' | 'achievementReward' | 'adminAdjustment';
   amount: number;

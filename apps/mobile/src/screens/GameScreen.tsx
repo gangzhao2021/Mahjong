@@ -532,11 +532,11 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           table={table}
           result={view.result}
           gameCoins={gameCoins}
-          rank={table.gameOver && game.lastRank?.gameId === table.gameId ? game.lastRank : null}
+          rank={table.gameOver ? (game.lastRank?.gameId === table.gameId ? game.lastRank : table.rankResult ?? null) : null}
           committedAt={game.commitments[`${table.gameId}:${table.handIndex}`] ?? null}
           handCoins={
             game.lastWallet && game.lastWallet.gameId === table.gameId && game.lastWallet.handIndex === table.handIndex
-              ? game.lastWallet.amount : view.result.deltas[view.seat] === 0 ? 0 : null
+              ? game.lastWallet.amount : table.handCoins ?? (view.result.deltas[view.seat] === 0 ? 0 : null)
           }
           onNextHand={game.nextHand}
           onNewGame={onNewGame}

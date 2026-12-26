@@ -17,6 +17,15 @@ import { api, ApiError, type LedgerEntry } from '../net/api';
 import { formatDelta, formatNumber, formatDateTime, T } from '../strings';
 import { credentialsFor, errorText, PhoneLogin } from './LoginScreen';
 
+function ledgerDetail({ type, meta, amount }: LedgerEntry): string {
+  if (!meta) return '';
+  if (type === 'loginReward' && meta.cycleDay) return T.rewardDay(meta.cycleDay);
+  if (type === 'achievementReward' && meta.achievement) return T.achievements.names[meta.achievement] ?? '';
+  if (type !== 'handSettlement' || meta.handIndex === undefined || meta.points === undefined) return '';
+  const capped = meta.stake && amount > meta.points * meta.stake.multiplier;
+  return [T.record.handOf(meta.handIndex), T.scoreDelta(meta.points), capped && T.lossCapped].filter(Boolean).join(' · ');
+}
+
 interface Props {
   initialTab: 'profile' | 'signInMethods';
   info: ServerInfo;
@@ -44,12 +53,16 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
     api.ledger(token).then((r) => {
       if (!live) return;
       setLedger(r.entries);
+      const latest = r.entries[0];
+      if (latest && latest.id > (account.ledgerId ?? 0)) {
+        onAccount({ ...account, ledgerId: latest.id, balance: latest.balanceAfter });
+      }
       setFailed(false);
     }, () => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [token, account.balance, tab, attempt]);
+  }, [token, account, onAccount, tab, attempt]);
 
   const patch = async (p: Parameters<typeof api.updateProfile>[1]) => {
     setMessage(null);
@@ -102,6 +115,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
         <View style={styles.entry}>
           <Text style={styles.name}>{account.nickname}</Text>
           <Text style={styles.rank}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
+          <Text style={styles.rank}>{account.rank.nextAt == null ? T.highestRank : T.rank.toNext(account.rank.nextAt - account.rank.points)}</Text>
         </View>
         <View style={styles.balance}>
           <Coins size={16} color={colors.highlight} />
@@ -120,6 +134,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
       {message && <Text accessibilityRole="alert" style={formStyles.error}>{message}</Text>}
       {tab === 'profile' ? (
         <>
+          <Text style={formStyles.hint}>{T.rank.note}</Text>
           <View style={formStyles.row}>
             <Text style={formStyles.label}>{T.nickname}</Text>
             <FormInput returnKeyType="done" accessibilityLabel={T.nickname} style={[formStyles.input, styles.input]} value={nickname} onChangeText={setNickname} maxLength={12} />
@@ -180,14 +195,16 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
         </>
       ) : (
         <View style={styles.ledger}>
+          {!!ledger?.length && !failed && <Text style={styles.section}>{T.latestEntries(ledger.length)}</Text>}
           {failed || !ledger ? (
             <LoadFeedback failed={failed} onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
           ) : ledger.length === 0 ? (
             <Text style={formStyles.hint}>{T.noEntries}</Text>
-          ) : ledger.slice(0, 20).map((e) => (
-            <View key={e.id} style={styles.ledgerRow}>
+          ) : ledger.map((e) => (
+            <View key={e.id} accessible style={styles.ledgerRow}>
               <View style={styles.entry}>
                 <Text style={styles.ledgerType}>{T.ledgerTypes[e.type] ?? e.type}</Text>
+                {!!ledgerDetail(e) && <Text style={styles.ledgerTime}>{ledgerDetail(e)}</Text>}
                 <Text style={styles.ledgerTime}>{formatDateTime(e.createdAt)}</Text>
               </View>
               <View style={styles.amounts}>

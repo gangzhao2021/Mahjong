@@ -23,11 +23,14 @@ export class HandHistory implements HandLogStore {
   }
 
   async list(playerId: string, limit = LIST_LIMIT): Promise<HandHistoryEntry[]> {
-    const rows = await this.db.query<{ log: HandLog | string }>('SELECT log FROM hand_history WHERE player_id = $1 ORDER BY ended_at DESC LIMIT $2', [
-      playerId,
-      limit,
-    ]);
-    return rows.map((r) => summarize(parse(r.log)));
+    const rows = await this.db.query<{ log: HandLog | string; coins: string | null }>(
+      `SELECT h.log, l.amount AS coins FROM hand_history h
+       LEFT JOIN ledger l ON l.player_id = h.player_id AND l.type = 'handSettlement'
+         AND l.ref = h.game_id || ':' || h.hand_index
+       WHERE h.player_id = $1 ORDER BY h.ended_at DESC, h.hand_index DESC LIMIT $2`,
+      [playerId, limit],
+    );
+    return rows.map((r) => ({ ...summarize(parse(r.log)), ...(r.coins !== null ? { coins: Number(r.coins) } : {}) }));
   }
 
   async replay(playerId: string, gameId: string, handIndex: number): Promise<HandReplay | null> {
@@ -102,7 +105,7 @@ function humanSeat(log: HandLog): Seat {
 function summarize(log: HandLog): HandHistoryEntry {
   const mySeat = humanSeat(log);
   const result = log.result!;
-  const win = result.wins.find((w) => w.seat === mySeat);
+  const win = result.wins.filter((w) => w.seat === mySeat).sort((a, b) => b.fan - a.fan)[0];
   return {
     gameId: log.gameId,
     handIndex: log.handIndex,
