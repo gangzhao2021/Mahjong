@@ -61,7 +61,9 @@ describe('achievements and the login reward', () => {
 
     // A second connection the same day gets nothing more.
     const second = await Client.connect(server);
-    await second.helloWithToken(token);
+    server.services.economy.loginRewards[0] = 42;
+    const again = await second.helloWithToken(token);
+    expect(again.account.reward.paidToday).toBe(reward.items[0].amount);
     await new Promise((r) => setTimeout(r, 200));
     expect(second.messages.some((m) => m.type === 'rewards')).toBe(false);
   });

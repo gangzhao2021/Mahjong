@@ -146,3 +146,16 @@ pnpm --filter @mahjong/server smoke:deploy --restart "docker compose restart ser
 ```
 
 CI 每次都用这个脚本检查 Docker 镜像和 PostgreSQL。
+
+## 历史战绩和奖励对账
+
+停服并备份数据库。先在离线副本上用对应版本的源码和配置检查。以下命令任选其一，在仓库根目录运行。PostgreSQL 从环境变量 `DATABASE_URL` 读取连接地址，PGlite 需要指向已有的离线数据库目录。
+
+```sh
+pnpm --dir apps/server exec node --import tsx scripts/reconcile.ts --postgres
+pnpm --dir apps/server exec node --import tsx scripts/reconcile.ts --pglite /absolute/path/to/offline/copy
+```
+
+默认只读对账，不执行迁移。每行包含一个账号的结果，含玩家标识，请限制日志访问。核对 `issues`、跳过局数 `skipped`、待补发成就 `due` 和仅需修复领取标记的成就 `repair`。留存期外的战绩可能造成统计差异，旧局缺少倍率时无法断定是否漏结算。登录记录不能证明当日奖励资格或当时的金额。
+
+确认目标库、备份和报告后，在停服期间给相同命令追加 `--apply`。按账号独立提交，跳过 `blocked` 账号。只为有解锁记录或可验证回放、且无领取标记和流水的成就按当前成就表补发。已有流水只修复标记。不追扣，不修改历史统计、对局结算或登录奖励。报告中 `balance` 为操作前余额，`paid` 为本次新增金币。完成或中断后再次只读对账，确认已处理账号的待补发列表为空，再恢复服务。

@@ -44,7 +44,8 @@ export class HandHistory implements HandLogStore {
     return {
       gameId: log.gameId,
       handIndex: log.handIndex,
-      mySeat: humanSeat(log),
+      mySeat: verifiedSeat(log) ?? 0,
+      ...(verifiedSeat(log) === undefined ? { seatUnknown: true } : {}),
       seats: log.seats.map(({ seat, name, isHuman }) => ({ seat, name, isHuman })),
       seed: log.seed,
       dealer: log.dealer,
@@ -67,9 +68,11 @@ export class HandHistory implements HandLogStore {
       await this.db.query<{ best: number | null }>(
         `SELECT max((w->>'fan')::int) AS best
          FROM hand_history, jsonb_array_elements(log->'result'->'wins') AS w
-         WHERE player_id = $1 AND (w->>'seat')::int = COALESCE((log->>'mySeat')::int, (
-           SELECT (s->>'seat')::int FROM jsonb_array_elements(log->'seats') AS s WHERE (s->>'isHuman')::boolean LIMIT 1
-         ))`,
+         WHERE player_id = $1 AND (w->>'seat')::int = (
+           SELECT min((s->>'seat')::int) FROM jsonb_array_elements(log->'seats') AS s
+           WHERE (s->>'isHuman')::boolean AND (log->>'mySeat' IS NULL OR s->>'seat' = log->>'mySeat')
+           HAVING count(*) = 1
+         )`,
         [playerId],
       )
     )[0]?.best;
@@ -98,19 +101,22 @@ function parse(log: HandLog | string): HandLog {
   return typeof log === 'string' ? (JSON.parse(log) as HandLog) : log;
 }
 
-function humanSeat(log: HandLog): Seat {
-  return log.mySeat ?? log.seats.find((s) => s.isHuman)?.seat ?? 0;
+export function verifiedSeat(log: HandLog): Seat | undefined {
+  const humans = log.seats.filter((s) => s.isHuman && (log.mySeat === undefined || s.seat === log.mySeat));
+  return humans.length === 1 ? humans[0].seat : undefined;
 }
 
 function summarize(log: HandLog): HandHistoryEntry {
-  const mySeat = humanSeat(log);
+  const seat = verifiedSeat(log);
   const result = log.result!;
-  const win = result.wins.filter((w) => w.seat === mySeat).sort((a, b) => b.fan - a.fan)[0];
+  const wins = result.wins.filter((w) => w.seat === seat).sort((a, b) => b.fan - a.fan);
+  const win = wins[0];
   return {
     gameId: log.gameId,
     handIndex: log.handIndex,
     endedAt: Date.parse(log.endedAt ?? log.startedAt),
-    mySeat,
+    mySeat: seat ?? 0,
+    ...(seat === undefined ? { seatUnknown: true } : { winCount: wins.length }),
     seats: log.seats.map(({ seat, name, isHuman }) => ({ seat, name, isHuman })),
     deltas: result.deltas,
     reason: result.reason,

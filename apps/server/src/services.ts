@@ -18,7 +18,7 @@ import type { Db } from './db/db';
 import { HandHistory } from './history';
 import { Achievements } from './economy/achievements';
 import { rankInfo, Ranks } from './economy/rank';
-import { loadEconomyConfig, privateRoomMaxBase, type EconomyConfig } from './economy/config';
+import { gameDay, loadEconomyConfig, privateRoomMaxBase, type EconomyConfig } from './economy/config';
 import { Rewards } from './economy/rewards';
 import { Wallet } from './economy/wallet';
 import { MemoryStore } from './memory/store';
@@ -175,15 +175,17 @@ export async function accountSummary(s: Services, player: PlayerRow): Promise<Ac
   const providers = await s.accounts.providers(player.id);
   const isGuest = providers.every((p) => p === 'guest');
   const limit = await playLimit(s, player, providers);
+  const now = s.now();
   // Read the versions and values together as the final step before welcome.
   const [current] = await s.db.query<{
     rank_points: number; rank_version: number; balance: string; latest: string | null;
-    reward_day: number; last_reward_date: string | null; games_played: number | null;
+    daily: string | null; reward_day: number; last_reward_date: string | null; games_played: number | null;
   }>(
     `SELECT rank_points, rank_version, reward_day, last_reward_date::text AS last_reward_date, balance, games_played,
+       (SELECT amount FROM ledger WHERE player_id = $1 AND type = 'loginReward' AND ref = $2) AS daily,
        (SELECT max(id) FROM ledger WHERE player_id = $1) AS latest
      FROM players JOIN wallets ON wallets.player_id = players.id
-     LEFT JOIN player_profiles ON player_profiles.player_id = players.id WHERE players.id = $1`, [player.id],
+     LEFT JOIN player_profiles ON player_profiles.player_id = players.id WHERE players.id = $1`, [player.id, gameDay(now, s.economy)],
   );
   return {
     playerId: player.id,
@@ -194,7 +196,11 @@ export async function accountSummary(s: Services, player: PlayerRow): Promise<Ac
     providers,
     isGuest,
     banterLevel: player.banter_level ?? (s.region === 'china' ? 'mild' : 'spicy'),
-    reward: s.rewards.status(current, s.now()),
+    reward: {
+      ...s.rewards.status(current, now),
+      paidToday: current.daily === null ? null : Number(current.daily),
+      ...(current.daily !== null ? { claimable: false } : {}),
+    },
     realName: { required: s.region === 'china' && !isGuest, verified: player.real_name_verified, guardianRequired: guardianRequired(s, player) },
     playLimit: limit,
     rank: rankInfo(current.rank_points),
