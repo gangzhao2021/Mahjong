@@ -30,11 +30,13 @@ export function SettingsSheet({ onClose }: { onClose(): void }) {
         {toggle(T.settings.markReady, settings.markReady, (v) => updateSettings({ markReady: v }))}
       </View>}
       {section === 'sound' && <View>
+        {toggle(T.sound.muted, sound.muted, (v) => updateSoundSettings({ muted: v }), T.sound.muteHint)}
+        {toggle(T.sound.effects, sound.effects, (v) => updateSoundSettings({ effects: v }))}
+        {toggle(T.sound.music, sound.music, (v) => updateSoundSettings({ music: v }))}
+        {toggle(T.sound.haptics, sound.haptics, (v) => updateSoundSettings({ haptics: v }), T.sound.hapticHint)}
         {toggle(T.settings.voice, settings.voice, (v) => updateSettings({ voice: v }))}
         {toggle(T.settings.announceTiles, settings.announceTiles, (v) => updateSettings({ announceTiles: v }), T.settings.announceTilesHint)}
         {toggle(T.settings.aiVoice, settings.aiVoice, (v) => updateSettings({ aiVoice: v }), T.settings.aiVoiceHint)}
-        {toggle(T.sound.effects, sound.effects, (v) => updateSoundSettings({ effects: v }))}
-        {toggle(T.sound.music, sound.music, (v) => updateSoundSettings({ music: v }))}
       </View>}
       {section === 'display' && <View>
         {toggle(T.settings.animations, settings.animations, (v) => updateSettings({ animations: v }))}

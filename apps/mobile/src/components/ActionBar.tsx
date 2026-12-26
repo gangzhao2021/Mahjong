@@ -246,6 +246,7 @@ function Hint({ text }: { text: string }) {
 }
 
 interface BtnProps {
+  silent?: boolean;
   icon?: LucideIcon;
   iconOnly?: boolean;
   tile?: Tile;
@@ -261,12 +262,12 @@ interface BtnProps {
   kong?: boolean;
 }
 
-export function Btn({ icon: Icon, iconOnly, tile, label, onPress, disabled, primary, expanded, selected, danger, big, kong }: BtnProps) {
+export function Btn({ silent, icon: Icon, iconOnly, tile, label, onPress, disabled, primary, expanded, selected, danger, big, kong }: BtnProps) {
   const ink = disabled ? colors.disabledInk : danger || kong || (iconOnly && !primary) ? colors.light : colors.ink;
   return (
     <Pressable
       onPress={() => {
-        playSfx('tap', 0.5);
+        if (!silent) playSfx('tap', 0.5);
         onPress();
       }}
       disabled={disabled}

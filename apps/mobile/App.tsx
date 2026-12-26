@@ -11,7 +11,7 @@ import { useBackPress } from './src/components/useBackPress';
 import { useBreakReminder } from './src/useBreakReminder';
 import { TileFan } from './src/components/TileFan';
 import { TileGallery } from './src/components/TileGallery';
-import { setMusicWanted } from './src/audio/sound';
+import { useAudioSession } from './src/audio/sound';
 import { api } from './src/net/api';
 import { setCrashReportToken } from './src/net/crash';
 import { loadToken, saveToken } from './src/net/session';
@@ -149,7 +149,7 @@ function Main() {
 
   // Background music in the lobby, the game and the tutorial.
   const musicOn = tutorialOpen || (!!token && !!game.account);
-  useEffect(() => setMusicWanted(musicOn), [musicOn]);
+  useAudioSession(musicOn);
 
   const errorToast = useToast(game.error, game.error ? game.error.length : undefined);
   const chatToast = useToast(game.chatRejected ? T.chatRejected[game.chatRejected.reason] : null, game.chatRejected?.at, 2500);

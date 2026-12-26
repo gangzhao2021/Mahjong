@@ -8,7 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TableClock, useSeconds } from '../components/TableClock';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTableSounds } from '../audio/sound';
+import { pulse } from '../audio/sound';
 import { ActionBar, Btn, claimFanSize } from '../components/ActionBar';
 import { DISCARD_WIDTH } from '../components/bubbleLayout';
 import { ChatPanel, SpeechBubbles } from '../components/Chat';
@@ -22,7 +22,7 @@ import { HandWarnings, InsightPanel, TileTracker } from '../components/Insight';
 import { handTileWidth } from '../game/handLayout';
 import { readyDiscards } from '../game/insight';
 import { autoMove, updateAutoSettings, useAutoSettings, type AutoSettings } from '../game/autoActions';
-import { useAiVoice, useVoiceCallouts } from '../audio/voice';
+import { useTableFeedback } from '../audio/tableFeedback';
 import { MuteButton } from '../components/MuteButton';
 import { useSettings } from '../settings';
 import { Compass, ConcealedTiles, Melds, Pond, SeatCard } from '../components/TableParts';
@@ -94,7 +94,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   };
   const unreadChat = chatOpen ? 0 : chat.filter((e) => e.id > chatSeenId && e.seat !== view.seat).length;
   const { callouts, spotlight } = useTableMoments(game.events, sideOf, view);
-  useTableSounds(game.events, chat, view.seat);
+  useTableFeedback(game.events, chat, table, settings, game.blocked, game.status === 'online');
 
   const stage = view.stage;
   const activeSeat: Seat | null = stage.kind === 'turn' ? stage.seat : null;
@@ -130,8 +130,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   // Small landscape phones (e.g. 568 wide) can't fit six menu buttons beside the opposite seat either.
   const compactMenu = portrait || width / window.fontScale < COMPACT_MENU_WIDTH;
   const auto = useAutoSettings();
-  useVoiceCallouts(game.events, table.seats, view.seat, { callouts: settings.voice, tiles: settings.announceTiles });
-  useAiVoice(game.chat, table.seats, settings.aiVoice);
   // Keep the room's pace in line with the player's setting.
   const setFastPace = game.setFastPace;
   // Friend rooms keep everyone's pace, so the setting is not sent there.
@@ -180,6 +178,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   };
 
   const onSelect = useCallback((item: HandTile) => {
+    pulse('select');
     setSelection(previous => {
       const current = previous.handKey === handKey ? previous.tiles : suggestion ?? [];
       let tiles: HandTile[];
@@ -189,7 +188,11 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       return { handKey, tiles };
     });
   }, [handKey, suggestion, view.phase]);
-  const onDiscard = useCallback((tile: TileKind) => act({ type: 'discard', tile }), [act]);
+  const manualAction = useCallback((action: Parameters<GameApi['act']>[0]) => {
+    pulse('confirm');
+    act(action);
+  }, [act]);
+  const onDiscard = useCallback((tile: TileKind) => manualAction({ type: 'discard', tile }), [manualAction]);
   // Tiles whose discard makes the hand ready, marked 听 in the hand (setting; not while auto-playing).
   const readyAfter = useMemo(() => (settings.markReady && !table.autoPlay ? readyDiscards(view) : []), [view, settings.markReady, table.autoPlay]);
   // Lessons explain each step themselves, so the one-time tips stay out of the tutorial.
@@ -441,7 +444,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
                   view={view}
                   selectedTiles={selected.map((s) => s.tile)}
                   tileWidth={handTile}
-                  onAct={(a) => game.act(a)}
+                  onAct={manualAction}
                   onHint={onHint}
                   claimHint={claimHint?.version === view.version ? claimHint.action : null}
                   nameOf={(seat) => table.seats[seat].name}

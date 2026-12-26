@@ -6,33 +6,66 @@
 import { suitOf, type GameEvent, type Seat } from '@mahjong/engine';
 import type { SeatInfo } from '@mahjong/protocol';
 import * as Speech from 'expo-speech';
-import { useEffect, useRef } from 'react';
-import type { LocalChatEntry, TimedEvent } from '../net/useGame';
+import type { LocalChatEntry } from '../net/useGame';
 import { getLocale, T } from '../strings';
-import { isMuted, onMute } from './sound';
+import { canSpeak, onSilence, setSpeaking } from './sound';
 
-// Utterances queued or being spoken. Tile names are the least important speech: when anything
-// is still waiting they are dropped instead of piling up behind it and arriving late.
-let pending = 0;
+type Kind = 'chat' | 'tile' | 'call' | 'win';
+const priority = { chat: 0, tile: 1, call: 2, win: 3 };
+let current: { kind: Kind; seat: Seat } | null = null;
+let stopping: Promise<void> | undefined;
+let watchdog: ReturnType<typeof setTimeout> | undefined;
 
-// Muting cuts off whatever is being said.
-onMute(() => {
-  pending = 0;
-  void Speech.stop().catch(() => undefined);
-});
-
-function say(text: string, { pitch = 1, rate = 1.1, skippable = false }: { pitch?: number; rate?: number; skippable?: boolean } = {}): void {
-  if (isMuted() || (skippable && pending > 0)) return;
-  pending++;
-  const done = () => {
-    pending = Math.max(0, pending - 1);
-  };
-  try {
-    Speech.speak(text, { language: getLocale() === 'zh' ? 'zh-CN' : 'en-US', pitch, rate, onDone: done, onStopped: done, onError: done });
-  } catch {
-    // No speech engine on this device.
-    done();
+function stopSpeech() {
+  if (!current) return;
+  current = null;
+  clearTimeout(watchdog);
+  setSpeaking(false);
+  if (!stopping) {
+    const task = Speech.stop().catch(() => undefined);
+    stopping = task;
+    void task.then(() => { if (stopping === task) stopping = undefined; });
   }
+}
+
+onSilence(stopSpeech);
+
+export function checkVoice(callouts: boolean, tiles: boolean, ai: boolean, blocked: Seat[]) {
+  if (!current) return;
+  if (current.kind === 'chat' ? !ai || blocked.includes(current.seat) : current.kind === 'tile' ? !tiles : !callouts) stopSpeech();
+}
+
+/** Keep at most one line. An old completion must never release the next speaker. */
+export function say(kind: Kind, seat: Seat, text: string, voice: { pitch: number; rate: number }) {
+  if (!canSpeak() || (current && priority[kind] <= priority[current.kind])) return;
+  stopSpeech();
+  const line = { kind, seat };
+  current = line;
+  const finish = () => {
+    if (current !== line) return;
+    current = null;
+    clearTimeout(watchdog);
+    setSpeaking(false);
+  };
+  const start = () => {
+    if (current !== line) return;
+    if (!canSpeak()) return finish();
+    clearTimeout(watchdog);
+    watchdog = setTimeout(stopSpeech, kind === 'chat' ? 12000 : 3500);
+    setSpeaking(true);
+    try {
+      Speech.speak(text, {
+        ...voice, language: getLocale() === 'zh' ? 'zh-CN' : 'en-US',
+        onDone: finish, onStopped: finish, onError: finish,
+      });
+    } catch {
+      finish();
+    }
+  };
+  if (stopping) {
+    watchdog = setTimeout(() => { stopping = undefined; finish(); }, 500);
+    void stopping.then(start);
+  } else start();
 }
 
 // Names that read as women's get a higher voice; the system has one voice per language,
@@ -64,46 +97,18 @@ function spoken(e: GameEvent): { seat: Seat; text: string; skippable: boolean } 
   }
 }
 
-/**
- * Speaks each new pong / kong / win (`callouts`) and discard (`tiles`) as it arrives, in the voice
- * of whoever made it; events already on screen when mounted stay silent.
- */
-export function useVoiceCallouts(events: TimedEvent[], seats: SeatInfo[], mySeat: Seat, { callouts, tiles }: { callouts: boolean; tiles: boolean }): void {
-  const lastId = useRef<number | null>(null);
-  useEffect(() => {
-    const newest = events.at(-1)?.id ?? -1;
-    const from = lastId.current;
-    lastId.current = newest;
-    if (from === null || (!callouts && !tiles)) return;
-    for (const e of events) {
-      if (e.id <= from) continue;
-      const line = spoken(e.event);
-      if (!line || !(line.skippable ? tiles : callouts)) continue;
-      const voice = line.seat === mySeat ? { pitch: 1, rate: 1.1 } : characterVoice(seats[line.seat]?.name ?? '');
-      // Tile names are said a little quicker, as players do.
-      say(line.text, { pitch: voice.pitch, rate: voice.rate * (line.skippable ? 1.1 : 1), skippable: line.skippable });
-    }
-  }, [events, seats, mySeat, callouts, tiles]);
+export function speakMove(event: GameEvent, seats: SeatInfo[], mySeat: Seat, callouts: boolean, tiles: boolean) {
+  const line = spoken(event);
+  if (!line || !(line.skippable ? tiles : callouts)) return;
+  const voice = line.seat === mySeat ? { pitch: 1, rate: 1.1 } : characterVoice(seats[line.seat]?.name ?? '');
+  const kind = line.skippable ? 'tile' : event.type === 'win' ? 'win' : 'call';
+  say(kind, line.seat, line.text, { pitch: voice.pitch, rate: voice.rate * (line.skippable ? 1.1 : 1) });
 }
 
 // Emoji are read out by name ("笑脸"), so they are dropped.
 const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu;
-// Lines that waited longer than this (e.g. behind a long queue) are skipped rather than read late.
-const STALE_MS = 5000;
 
-/** Reads each new AI chat line aloud in that character's voice. */
-export function useAiVoice(chat: LocalChatEntry[], seats: SeatInfo[], enabled: boolean): void {
-  // Anything present at mount is history and stays silent.
-  const lastId = useRef(chat.at(-1)?.id ?? -1);
-  useEffect(() => {
-    const from = lastId.current;
-    lastId.current = chat.at(-1)?.id ?? from;
-    if (!enabled) return;
-    for (const e of chat) {
-      if (e.id <= from || e.kind !== 'ai' || !e.text || Date.now() - e.localAt > STALE_MS) continue;
-      const text = e.text.replace(EMOJI, '').trim();
-      if (!text) continue;
-      say(text, characterVoice(seats[e.seat]?.name ?? ''));
-    }
-  }, [chat, seats, enabled]);
+export function speakChat(entry: LocalChatEntry, seats: SeatInfo[]) {
+  const text = entry.text?.replace(EMOJI, '').trim();
+  if (text) say('chat', entry.seat, text, characterVoice(seats[entry.seat]?.name ?? ''));
 }
