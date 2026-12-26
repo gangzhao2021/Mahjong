@@ -3,6 +3,11 @@ import type { AiLevel } from '@mahjong/protocol';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 
+export interface LobbyPreferences {
+  lastTableId?: string;
+  bindReminderSnoozedUntil?: number;
+}
+
 export interface Settings {
   /** Quick pace: AI players barely pause before moving. */
   fastPace: boolean;
@@ -21,16 +26,14 @@ export interface Settings {
   practiceAiLevel: AiLevel | null;
   /** Tile size multiplier at the table. */
   tileScale: number;
-  /** Public table played last; quick start returns there instead of climbing on its own. */
-  lastTableId: string | null;
-  /** The guest "link your account" reminder stays hidden until this time (ms). */
-  bindReminderSnoozedUntil: number;
+  /** Do not infer ownership of older, device-wide stake choices. */
+  lobbyByPlayer: Record<string, LobbyPreferences>;
 }
 
 export const TILE_SCALES = [0.85, 1, 1.15] as const;
 
 const KEY = 'mahjong.settings';
-let settings: Settings = { fastPace: false, voice: true, announceTiles: false, aiVoice: false, practiceAiLevel: null, privateAiLevel: null, markReady: true, animations: true, tileScale: 1, lastTableId: null, bindReminderSnoozedUntil: 0 };
+let settings: Settings = { fastPace: false, voice: true, announceTiles: false, aiVoice: false, practiceAiLevel: null, privateAiLevel: null, markReady: true, animations: true, tileScale: 1, lobbyByPlayer: {} };
 const listeners = new Set<(s: Settings) => void>();
 let loading: Promise<void> | null = null;
 
@@ -57,6 +60,20 @@ export function updateSettings(patch: Partial<Settings>): void {
   settings = { ...settings, ...patch };
   listeners.forEach((l) => l(settings));
   void AsyncStorage.setItem(KEY, JSON.stringify(settings)).catch(() => undefined);
+}
+
+export function updateLobbyPreferences(playerId: string, patch: LobbyPreferences): void {
+  const recent = Object.entries(settings.lobbyByPlayer).filter(([id]) => id !== playerId).slice(-7);
+  updateSettings({ lobbyByPlayer: {
+    ...Object.fromEntries(recent),
+    [playerId]: { ...settings.lobbyByPlayer[playerId], ...patch },
+  } });
+}
+
+export function clearLobbyPreferences(playerId: string): void {
+  const lobbyByPlayer = { ...settings.lobbyByPlayer };
+  delete lobbyByPlayer[playerId];
+  updateSettings({ lobbyByPlayer });
 }
 
 export function useSettings(): Settings {

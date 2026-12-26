@@ -1,11 +1,11 @@
 /**
- * Stateless session tokens: HMAC-signed {playerId, tokenVersion, issuedAt}.
+ * Each signed session has a unique nonce so simultaneous logins can sign out independently.
  * Bumping a player's token_version (logout everywhere, deletion, suspension)
  * invalidates every token issued before.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
-const MAX_AGE_MS = 90 * 24 * 3_600_000;
+export const MAX_AGE_MS = 90 * 24 * 3_600_000;
 
 export interface SessionClaims {
   playerId: string;
@@ -22,14 +22,14 @@ export class SessionTokens {
   }
 
   sign(playerId: string, version: number): string {
-    const body = Buffer.from(JSON.stringify({ p: playerId, v: version, t: this.now() })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ p: playerId, v: version, t: this.now(), session: randomUUID() })).toString('base64url');
     return `${body}.${this.mac(body)}`;
   }
 
   verify(token: unknown): SessionClaims | null {
     if (typeof token !== 'string' || token.length > 512) return null;
-    const [body, sig] = token.split('.');
-    if (!body || !sig) return null;
+    const [body, sig, extra] = token.split('.');
+    if (!body || !sig || extra !== undefined) return null;
     const expected = Buffer.from(this.mac(body));
     const given = Buffer.from(sig);
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;

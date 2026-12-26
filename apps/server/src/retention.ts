@@ -61,6 +61,7 @@ export class RetentionJob {
       loginLog: Number(await del('DELETE FROM login_events WHERE created_at < $1', [before(this.policy.loginLogDays)])),
       clientErrors: Number(await del('DELETE FROM client_errors WHERE created_at < $1', [before(this.policy.clientErrorDays)])),
       smsCodes: Number(await del('DELETE FROM sms_codes WHERE expires_at < $1', [new Date(now)])),
+      revokedSessions: Number(await del('DELETE FROM revoked_sessions WHERE expires_at < $1', [new Date(now)])),
       adminSessions: Number(await del('DELETE FROM admin_sessions WHERE last_seen_at < $1', [before(2)])),
       // A checkpoint nobody resumed within a week is an abandoned game.
       staleGames: Number(await del('DELETE FROM active_games WHERE updated_at < $1', [before(7)])),

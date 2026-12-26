@@ -1,5 +1,5 @@
 import { colors } from './src/theme';
-import type { AccountSummary, GameOptions, ServerInfo } from '@mahjong/protocol';
+import type { GameOptions, ServerInfo } from '@mahjong/protocol';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -48,24 +48,11 @@ function useToast<V>(value: V | null, key: number | undefined, ms = 3000): V | n
 }
 
 export default function App() {
-  return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <Main />
-    </SafeAreaProvider>
-  );
-}
-
-function Main() {
-  const insets = useSafeAreaInsets();
-  const [info, setInfo] = useState<ServerInfo | null>(null);
   const [token, setToken] = useState<string | null | undefined>(undefined);
-  const [accountOpen, setAccountOpen] = useState<false | 'profile' | 'signInMethods'>(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
-  const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [progress, setProgress] = useState<string[] | null>(null);
-  const [configFailed, setConfigFailed] = useState(false);
-  const [configAttempt, setConfigAttempt] = useState(0);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [retryStorage, setRetryStorage] = useState(0);
+  const [localOnly, setLocalOnly] = useState(false);
+  const invite = usePendingInvite();
   const [consented, setConsented] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     void loadConsent().then(setConsented);
@@ -73,13 +60,59 @@ function Main() {
   useEffect(() => {
     if (!consented) return;
     let live = true;
-    void loadToken().then((t) => live && setToken(t));
+    void loadToken().then((t) => live && setToken(t), () => live && setStorageFailed(true));
     return () => { live = false; };
-  }, [consented]);
+  }, [consented, retryStorage]);
   useEffect(() => {
     setCrashReportToken(consented ? token : undefined);
     return () => setCrashReportToken(undefined);
   }, [consented, token]);
+  const logout = useCallback(() => {
+    if (!token) return;
+    invite.clear();
+    setToken((current) => current === token ? null : current);
+    void saveToken(null, token).catch(() => setStorageFailed(true));
+    void api.logout(token).catch((error) => {
+      if (error?.status !== 401) setLocalOnly(true);
+    });
+  }, [token, invite]);
+  const onLoggedIn = useCallback(async (t: string) => {
+    await saveToken(t);
+    setLocalOnly(false);
+    setStorageFailed(false);
+    setToken(t);
+  }, []);
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <Main key={token ? 'signed-in' : 'entry'} token={token} invite={invite} consented={consented}
+        storageFailed={storageFailed} localOnly={localOnly}
+        retryStorage={() => { setStorageFailed(false); setRetryStorage((n) => n + 1); }}
+        onAgree={() => setConsented(true)} logout={logout} onLoggedIn={onLoggedIn} />
+    </SafeAreaProvider>
+  );
+}
+
+// Unmount all account-bound state and pending screen callbacks at sign-out.
+function Main({ storageFailed, localOnly, retryStorage, token, consented, invite, onAgree, logout, onLoggedIn }: {
+  token: string | null | undefined;
+  consented: boolean | undefined;
+  invite: ReturnType<typeof usePendingInvite>;
+  onAgree(): void;
+  logout(): void;
+  storageFailed: boolean;
+  localOnly: boolean;
+  retryStorage(): void;
+  onLoggedIn(token: string): Promise<void>;
+}) {
+  const insets = useSafeAreaInsets();
+  const [info, setInfo] = useState<ServerInfo | null>(null);
+  const [accountOpen, setAccountOpen] = useState<false | 'profile' | 'signInMethods'>(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [progress, setProgress] = useState<string[] | null>(null);
+  const [configFailed, setConfigFailed] = useState(false);
+  const [configAttempt, setConfigAttempt] = useState(0);
   // The China build is Chinese only.
   useEffect(() => {
     if (info?.region === 'china' && getLocale() !== 'zh') changeLocale('zh', false);
@@ -108,12 +141,6 @@ function Main() {
     };
   }, [configAttempt]);
 
-  const logout = useCallback(() => {
-    void saveToken(null);
-    setAccountOpen(false);
-    setToken(null);
-  }, []);
-
   const game = useGame(token ?? null, logout);
   // Lock inputs immediately, but avoid flashing a toast on normal round trips.
   const [slowResponse, setSlowResponse] = useState(false);
@@ -126,7 +153,6 @@ function Main() {
     return () => clearTimeout(timer);
   }, [game.waiting]);
   // An invite link (app or ?room= on the web) joins that friend room once signed in and not mid-game.
-  const invite = usePendingInvite();
   const { joinFriendRoom } = game;
   const canJoin = !game.waiting && !!game.account && game.status === 'online' && !game.table;
   useEffect(() => {
@@ -135,15 +161,6 @@ function Main() {
     invite.clear();
   }, [invite, canJoin, joinFriendRoom]);
   const { setAccount } = game;
-
-  const onLoggedIn = useCallback(
-    (t: string, account: AccountSummary) => {
-      void saveToken(t);
-      setAccount(account);
-      setToken(t);
-    },
-    [setAccount],
-  );
 
   // Back leaves a full-screen page for the lobby; from the lobby itself it leaves the app.
   useBackPress(() => {
@@ -199,7 +216,13 @@ function Main() {
     screen = <TutorialScreen done={progress} setDone={setProgress} onExit={() => setTutorialOpen(false)} />;
   } else if (consented === false) {
     // Nothing is collected until the player agrees (PRD Appendix D.7).
-    screen = <ConsentScreen onAgree={() => setConsented(true)} onOpenTutorial={() => setTutorialOpen(true)} global={!chinaBuild && info?.region !== 'china'} />;
+    screen = <ConsentScreen onAgree={onAgree} onOpenTutorial={() => setTutorialOpen(true)} global={!chinaBuild && info?.region !== 'china'} />;
+  } else if (token === undefined && storageFailed) {
+    screen = <Felt><View style={styles.splash}>
+      <Text accessibilityRole="alert" style={styles.splashText}>{T.sessionStorageError}</Text>
+      <Btn label={T.retry} primary onPress={retryStorage} />
+      <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />
+    </View></Felt>;
   } else if (!info || token === undefined || consented === undefined || (token && (!game.account || (syncing && !game.table && !game.friendRoom)))) {
     screen = (
       <Felt>
@@ -214,7 +237,7 @@ function Main() {
       </Felt>
     );
   } else if (!token) {
-    screen = <LoginScreen info={info} onLoggedIn={onLoggedIn} onOpenTutorial={() => setTutorialOpen(true)} />;
+    screen = <LoginScreen warning={storageFailed ? T.logoutStorageError : localOnly ? T.localLogout : null} info={info} onLoggedIn={onLoggedIn} onOpenTutorial={() => setTutorialOpen(true)} />;
   } else if (game.account!.realName.required && !game.account!.realName.verified) {
     screen = <RealNameScreen token={token} onVerified={setAccount} onLogout={logout} />;
   } else if (game.account!.realName.guardianRequired) {

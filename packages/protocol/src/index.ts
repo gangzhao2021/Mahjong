@@ -410,6 +410,7 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { type: 'probeAck'; id: number; attached: boolean }
+  | { type: 'accountSync'; account: AccountSummary }
   | { type: 'welcome'; probes?: boolean; friendRoom?: FriendRoomInfo; playerId: string; inGame: boolean; banterLevel: BanterLevel; catalog: ChatCatalog; account: AccountSummary }
   | { type: 'table'; table: TableSnapshot; events: GameEvent[] }
   | { type: 'left'; reason?: 'user' | 'minorTimeLimit' | 'guestTrialOver' }

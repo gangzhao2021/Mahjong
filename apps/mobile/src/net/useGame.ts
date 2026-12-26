@@ -44,9 +44,14 @@ export interface TimedEvent {
 }
 
 function mergeAccount(previous: AccountSummary | null, incoming: AccountSummary): AccountSummary {
-  if (!previous || !incoming || previous.playerId !== incoming.playerId) return incoming;
+  if (!previous) return incoming;
+  if (!incoming || previous.playerId !== incoming.playerId) return previous;
   return {
     ...incoming,
+    // A stale response cannot undo an in-place guest upgrade.
+    providers: [...new Set([...(previous.providers ?? []), ...(incoming.providers ?? [])])],
+    isGuest: previous.isGuest && incoming.isGuest,
+    ...(!previous.isGuest && incoming.isGuest ? { realName: previous.realName, playLimit: previous.playLimit } : {}),
     ...((previous.ledgerId ?? 0) > (incoming.ledgerId ?? 0)
       ? { balance: previous.balance, ledgerId: previous.ledgerId, reward: previous.reward } : {}),
     ...((previous.rankVersion ?? 0) > (incoming.rankVersion ?? 0)
@@ -155,6 +160,9 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
       waiting: (waiting) => setState(s => s.waiting === waiting ? s : { ...s, waiting }),
       receive(msg) {
         switch (msg.type) {
+          case 'accountSync':
+            setState((s) => s.playerId === msg.account.playerId ? { ...s, account: mergeAccount(s.account, msg.account) } : s);
+            break;
           case 'welcome':
             restoring = msg.inGame;
             setState((s) => ({
@@ -326,7 +334,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
     setBanter: useCallback((level) => send({ type: 'setBanter', level }), [send]),
     reportLine: useCallback((entryId) => send({ type: 'reportLine', entryId }), [send]),
     blockPlayer: useCallback((seat) => send({ type: 'blockPlayer', seat }), [send]),
-    setAccount: useCallback((account) => setState((s) => ({ ...s, account: mergeAccount(s.account, account), banterLevel: account.banterLevel })), []),
+    setAccount: useCallback((account) => setState((s) => s.playerId === account.playerId ? { ...s, account: mergeAccount(s.account, account), banterLevel: account.banterLevel } : s), []),
     dismissPendingResult: useCallback(() => setState((s) => ({ ...s, pendingResult: null })), []),
     dismissGameSummary: useCallback(() => setState((s) => ({ ...s, gameSummary: null })), []),
   };

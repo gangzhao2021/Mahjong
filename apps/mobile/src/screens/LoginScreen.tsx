@@ -1,6 +1,6 @@
 /** Login methods by region (PRD §19): guest / Apple / Google, or phone / WeChat / Apple in China. */
 import { colors } from '../theme';
-import type { AccountSummary, LoginMethod, ServerInfo } from '@mahjong/protocol';
+import type { LoginMethod, ServerInfo } from '@mahjong/protocol';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -12,13 +12,14 @@ import { Btn } from '../components/ActionBar';
 import { EntryPage, EntryTitle } from '../components/EntryPage';
 import { formStyles } from '../components/Sheet';
 import { api, ApiError } from '../net/api';
-import { getDeviceId } from '../net/deviceId';
+import { getDeviceId, GuestStorageError } from '../net/deviceId';
 import { AGE_RATING } from '../config';
 import { T } from '../strings';
 import { LegalLinks } from './ConsentScreen';
 import { LanguagePicker } from '../components/LanguagePicker';
 
 export function errorText(e: unknown): string {
+  if (e instanceof GuestStorageError) return T.guestStorageError;
   if (e instanceof SignInUnavailable) return T.login.unavailable;
   if (e instanceof ApiError) return T.loginErrors[e.code] ?? T.loginErrors.serverError;
   return T.loginErrors.serverError;
@@ -38,31 +39,45 @@ export async function credentialsFor(method: Exclude<LoginMethod, 'guest' | 'pho
 
 interface Props {
   info: ServerInfo;
-  onLoggedIn(token: string, account: AccountSummary): void;
+  warning: string | null;
+  onLoggedIn(token: string): Promise<void>;
   onOpenTutorial(): void;
 }
 
-export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
+export function LoginScreen({ info, warning, onLoggedIn, onOpenTutorial }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const signingIn = useRef(false);
+  const mounted = useRef(false);
   const [hasApple, setHasApple] = useState(false);
 
   useEffect(() => {
+    mounted.current = true;
     void appleAvailable().then(setHasApple);
+    return () => { mounted.current = false; };
   }, []);
 
   const run = async (method: LoginMethod, getCredentials: () => Promise<Record<string, unknown> | null>) => {
-    if (busy) return;
+    if (signingIn.current) return;
+    signingIn.current = true;
     setBusy(true);
     setError(null);
     try {
       const credentials = await getCredentials();
-      if (!credentials) return;
+      if (!credentials || !mounted.current) return;
       const session = await api.login(method, credentials);
-      onLoggedIn(session.token, session.account);
+      if (mounted.current) {
+        try {
+          await onLoggedIn(session.token);
+        } catch {
+          void api.logout(session.token).catch(() => undefined);
+          setError(T.sessionStorageError);
+        }
+      }
     } catch (e) {
       setError(errorText(e));
     } finally {
+      signingIn.current = false;
       setBusy(false);
     }
   };
@@ -78,6 +93,7 @@ export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
   return (
     <EntryPage footer={advisory}>
       <EntryTitle title={T.brand} subtitle={T.login.title} />
+      {warning && <Text accessibilityRole="alert" style={formStyles.error}>{warning}</Text>}
       {!china && <LanguagePicker label={false} />}
       <Text style={formStyles.hint}>{T.login.privacy}</Text>
       {methods.includes('phone') && (
@@ -110,6 +126,7 @@ export function LoginScreen({ info, onLoggedIn, onOpenTutorial }: Props) {
           onPress={() => run('guest', async () => ({ deviceId: await getDeviceId() }))}
         />
       )}
+      <Text style={formStyles.hint}>{T.crossDevice}</Text>
       <Btn icon={BookOpen} label={T.tutorial.fromLogin} onPress={onOpenTutorial} />
       <LegalLinks />
     </EntryPage>

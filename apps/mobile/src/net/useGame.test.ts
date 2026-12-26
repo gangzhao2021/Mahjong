@@ -96,3 +96,22 @@ it('orders wallet and rank revisions independently even across slow HTTP respons
   expect(state.handsPlayed).toBe(8);
   cleanup();
 });
+
+it('ignores late account responses and keeps new bindings across stale guest snapshots', () => {
+  const socket = { close: vi.fn(), onmessage: (_event: { data: string }) => {} };
+  vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
+  const receive = (message: unknown) => socket.onmessage({ data: JSON.stringify(message) });
+  const game = useGame('new-session', vi.fn());
+  const guest = { playerId: 'new', balance: 300, ledgerId: 1, providers: ['guest'], isGuest: true, gamesPlayed: 0 };
+  receive({ type: 'welcome', playerId: 'new', account: guest, inGame: false });
+  const other = { ...guest, playerId: 'old', balance: 9000, ledgerId: 999 } as NonNullable<GameState['account']>;
+  game.setAccount(other);
+  receive({ type: 'accountSync', account: other });
+  expect(state.account).toEqual(guest);
+  receive({ type: 'accountSync', account: { ...guest, providers: ['guest', 'apple'], isGuest: false, balance: 400, ledgerId: 2 } });
+  game.setAccount(guest as NonNullable<GameState['account']>);
+  expect(state.account).toMatchObject({ isGuest: false, providers: ['guest', 'apple'], balance: 400 });
+  cleanup();
+  game.setAccount(guest as NonNullable<GameState['account']>);
+  expect(state.account).toBeNull();
+});

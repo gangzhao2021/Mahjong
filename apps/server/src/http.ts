@@ -189,6 +189,14 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
 
   app.get('/account', async (req) => respond(await requirePlayer(req)));
 
+  app.post('/account/logout', async (req) => {
+    const player = await requirePlayer(req);
+    const token = req.headers.authorization!.slice(7);
+    await s.accounts.logout(token);
+    lobby.endSession(player.id, token);
+    return { ok: true };
+  });
+
   app.patch('/account', async (req) => {
     const player = await requirePlayer(req);
     const b = body(req);
@@ -217,8 +225,11 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     if (method === 'guest') throw new HttpError(400, 'methodUnavailable');
     const identity = await resolveIdentity(method, body(req));
     const result = await s.accounts.link(player.id, identity.provider, identity.subject, identity.secret);
+    if (result.status === 'providerInUse') throw new HttpError(409, 'providerInUse');
     if (result.status === 'conflict') throw new HttpError(409, 'identityInUse');
-    return respond((await s.accounts.get(player.id))!);
+    const response = await respond((await s.accounts.get(player.id))!);
+    lobby.syncAccount(response.account);
+    return response;
   });
 
   /** Real-name verification (China build, Appendix D.2). Only a keyed hash of the ID is stored. */
@@ -254,7 +265,9 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     const player = await requirePlayer(req);
     try {
       const claim = await s.rewards.claim(player.id, s.now());
-      return { amount: claim.amount, account: await accountSummary(s, (await s.accounts.get(player.id))!) };
+      const account = await accountSummary(s, (await s.accounts.get(player.id))!);
+      lobby.syncAccount(account);
+      return { amount: claim.amount, account };
     } catch (error) {
       if (error instanceof AlreadyClaimedError) return reply.status(409).send({ error: 'alreadyClaimed' });
       throw error;
@@ -313,7 +326,9 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     if (typeof b.id !== 'string') throw new HttpError(400, 'badRequest');
     try {
       const amount = await s.achievements.claim(player.id, b.id);
-      return { amount, achievements: await s.achievements.status(player.id), account: await accountSummary(s, (await s.accounts.get(player.id))!) };
+      const account = await accountSummary(s, (await s.accounts.get(player.id))!);
+      lobby.syncAccount(account);
+      return { amount, achievements: await s.achievements.status(player.id), account };
     } catch (error) {
       if (error instanceof NothingToClaimError) return reply.status(409).send({ error: 'nothingToClaim' });
       throw error;

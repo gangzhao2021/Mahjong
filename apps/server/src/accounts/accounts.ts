@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Db, Queryable } from '../db/db';
 import type { Wallet } from '../economy/wallet';
 import { LoginError } from './providers';
-import type { SessionTokens } from './tokens';
+import { MAX_AGE_MS, type SessionTokens } from './tokens';
 
 export type Provider = 'guest' | 'apple' | 'google' | 'phone' | 'wechat';
 export const PROVIDERS: readonly Provider[] = ['guest', 'apple', 'google', 'phone', 'wechat'];
@@ -40,7 +40,11 @@ export class AccountSuspendedError extends Error {
   }
 }
 
-export type LinkResult = { status: 'linked' } | { status: 'alreadyLinked' } | { status: 'conflict'; otherPlayerId: string };
+export function sessionFingerprint(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export type LinkResult = { status: 'providerInUse' } | { status: 'linked' } | { status: 'alreadyLinked' } | { status: 'conflict'; otherPlayerId: string };
 
 export class Accounts {
   constructor(
@@ -55,8 +59,10 @@ export class Accounts {
   /** `english` picks the default nickname style for a new account ("Player1a2b" instead of "玩家1a2b"). */
   async login(provider: Provider, subject: string, secret?: string | null, english = false): Promise<{ player: PlayerRow; token: string; created: boolean }> {
     const { player, created } = await this.db.tx(async (q) => {
+      // Serialize the first login and linking of the same external identity.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [provider, subject]);
       const found = await q.query<PlayerRow>(
-        'SELECT p.* FROM identities i JOIN players p ON p.id = i.player_id WHERE i.provider = $1 AND i.subject = $2',
+        'SELECT p.* FROM identities i JOIN players p ON p.id = i.player_id WHERE i.provider = $1 AND i.subject = $2 FOR UPDATE OF p',
         [provider, subject],
       );
       if (found.length) {
@@ -87,14 +93,26 @@ export class Accounts {
   /** Resolves a session token to an active player, or null. */
   async authenticate(token: unknown): Promise<PlayerRow | null> {
     const claims = this.tokens.verify(token);
-    if (!claims) return null;
-    const player = await this.get(claims.playerId);
+    if (!claims || typeof token !== 'string') return null;
+    const [player] = await this.db.query<PlayerRow>(
+      'SELECT * FROM players WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM revoked_sessions WHERE fingerprint = $2)',
+      [claims.playerId, sessionFingerprint(token)],
+    );
     if (!player || player.token_version !== claims.version) return null;
     try {
       return await this.ensureActive(player);
     } catch {
       return null;
     }
+  }
+
+  async logout(token: string): Promise<void> {
+    const claims = this.tokens.verify(token);
+    if (!claims) return;
+    await this.db.query(
+      'INSERT INTO revoked_sessions (fingerprint, player_id, expires_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [sessionFingerprint(token), claims.playerId, new Date(claims.issuedAt + MAX_AGE_MS)],
+    );
   }
 
   async get(playerId: string, q: Queryable = this.db): Promise<PlayerRow | null> {
@@ -129,15 +147,14 @@ export class Accounts {
    */
   async link(playerId: string, provider: Provider, subject: string, secret?: string | null): Promise<LinkResult> {
     return this.db.tx(async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [provider, subject]);
+      await q.query('SELECT id FROM players WHERE id = $1 FOR UPDATE', [playerId]);
       const owner = await q.query<{ player_id: string }>('SELECT player_id FROM identities WHERE provider = $1 AND subject = $2', [provider, subject]);
       if (owner.length) {
         return owner[0].player_id === playerId ? { status: 'alreadyLinked' as const } : { status: 'conflict' as const, otherPlayerId: owner[0].player_id };
       }
       const existing = await q.query('SELECT 1 FROM identities WHERE player_id = $1 AND provider = $2', [playerId, provider]);
-      if (existing.length && provider !== 'guest') {
-        // One Apple / Google / phone / WeChat identity per account.
-        await q.query('DELETE FROM identities WHERE player_id = $1 AND provider = $2', [playerId, provider]);
-      }
+      if (existing.length || provider === 'guest') return { status: 'providerInUse' as const };
       await q.query('INSERT INTO identities (provider, subject, player_id, secret) VALUES ($1, $2, $3, $4)', [provider, subject, playerId, secret ?? null]);
       return { status: 'linked' as const };
     });
