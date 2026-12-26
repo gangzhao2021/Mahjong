@@ -5,14 +5,20 @@
  * root remounts its tree when the language changes.
  */
 import type { Pattern, Suit } from '@mahjong/engine';
+import type { ErrorCode } from '@mahjong/protocol';
 
 export type Locale = 'zh' | 'en';
+
+// Both supported languages group integer quantities in thousands. Keep IDs and seeds raw.
+const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+export const formatNumber = (n: number) => integer.format(n === 0 ? 0 : n);
+export const formatDelta = (n: number) => (n > 0 ? '+' : '') + formatNumber(n);
+const plural = (n: number, unit: string) => Math.abs(n) === 1 ? unit : unit + 's';
 
 const zhNames = {
   suits: { 0: '万', 1: '条', 2: '筒' } as Record<Suit, string>,
   /** Short suit mark printed on tile faces. */
   tileSuits: { 0: '万', 1: '条', 2: '筒' } as Record<Suit, string>,
-  ranks: ['一', '二', '三', '四', '五', '六', '七', '八', '九'],
   patterns: {
     pingHu: '平胡',
     duiDuiHu: '对对胡',
@@ -54,7 +60,6 @@ const zhNames = {
 const enNames: typeof zhNames = {
   suits: { 0: 'Characters', 1: 'Bamboo', 2: 'Dots' },
   tileSuits: { 0: 'Crak', 1: 'Bam', 2: 'Dot' },
-  ranks: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
   patterns: {
     pingHu: 'Plain Win',
     duiDuiHu: 'All Pongs',
@@ -122,6 +127,14 @@ const zh = {
   syncing: '正在同步牌局…',
   recovering: '操作暂不可用，连接恢复后请核对最新牌局。对局可能仍在继续。',
   recoveringRoom: '正在确认房间状态，恢复后再操作。',
+  gameErrors: {
+    badMessage: '请求未成功，请重试',
+    notInGame: '当前没有进行中的牌局',
+    illegalAction: '当前无法这样出牌，请检查牌桌状态',
+    protocolMismatch: '版本不兼容，请更新应用',
+    helloRequired: '尚未连接，请稍后重试',
+    unauthorized: '登录已过期，请重新登录',
+  } satisfies Record<ErrorCode, string>,
   waitingResponse: '正在等待服务器确认…',
   reconnectNow: '连接中断，点击重连',
   swapHint: '已按建议选好三张，可点牌改选（须同一花色）',
@@ -132,7 +145,7 @@ const zh = {
   voidSuit: (suit: string) => `缺${suit}`,
   tileShort: (rank: number, suit: string) => `${rank}${suit}`,
   /** A tile's name as said aloud at the table; 一条 is always 幺鸡. */
-  tileSpoken: (rank: number, suit: Suit): string => (rank === 1 && suit === 1 ? '幺鸡' : `${'一二三四五六七八九'[rank - 1]}${'万条筒'[suit]}`),
+  tileSpoken: (rank: number, suit: Suit): string => (rank === 1 && suit === 1 ? '幺鸡' : `${RANK_NAMES_ZH[rank - 1]}${zhNames.suits[suit]}`),
   pong: '碰',
   kong: '杠',
   hu: '胡',
@@ -199,9 +212,9 @@ const zh = {
     recent: '最近牌局 · 点击回放',
     regulars: '牌友',
     regularsHint: '和你同桌过的 AI 角色',
-    together: (hands: number) => `同桌 ${hands} 局`,
-    headToHead: (mine: number, theirs: number) => `你胡 ${mine} 次 · TA 胡 ${theirs} 次`,
-    dealIns: (mine: number, theirs: number) => `你点 TA ${mine} 炮 · TA 点你 ${theirs} 炮`,
+    together: (hands: number) => `同桌 ${formatNumber(hands)} 局`,
+    headToHead: (mine: number, theirs: number) => `你胡 ${formatNumber(mine)} 次 · TA 胡 ${formatNumber(theirs)} 次`,
+    dealIns: (mine: number, theirs: number) => `你点 TA ${formatNumber(mine)} 炮 · TA 点你 ${formatNumber(theirs)} 炮`,
     bond: (hands: number, rival: boolean): string => (rival ? '死对头' : hands >= 40 ? '老牌友' : hands >= 8 ? '熟人' : '新面孔'),
     empty: '还没有打完的牌局',
     won: (fan: number, selfDraw: boolean) => `${selfDraw ? '自摸' : '胡'} ${fan} 番`,
@@ -226,9 +239,9 @@ const zh = {
   },
   rank: {
     tiers: { novice: '雀士', adept: '雀杰', expert: '雀豪', master: '雀圣', saint: '雀神' } as Record<string, string>,
-    label: (tier: string, points: number) => `${tier} · ${points} 分`,
-    toNext: (n: number) => `再得 ${n} 分升段`,
-    result: (place: number, change: number) => `第 ${place} 名 · 段位分 ${change >= 0 ? '+' : ''}${change}`,
+    label: (tier: string, points: number) => `${tier} · ${formatNumber(points)} 分`,
+    toNext: (n: number) => `再得 ${formatNumber(n)} 分升段`,
+    result: (place: number, change: number) => `第 ${place} 名 · 段位分 ${change >= 0 ? '+' : ''}${formatNumber(change)}`,
     promoted: (tier: string) => `升段！成为 ${tier}`,
     note: '只有初级场及以上的金币场计入段位',
   },
@@ -247,7 +260,7 @@ const zh = {
     openSeat: '空座',
     host: '房主',
     offline: '离线',
-    rules: (hands: number, mode: string) => `${mode} · ${hands} 局 · 只算分`,
+    rules: (hands: number, mode: string) => `${mode} · ${formatNumber(hands)} 局 · 只算分`,
     leave: '离开房间',
     start: '开始游戏',
     startWithAi: 'AI 补位开始',
@@ -276,8 +289,8 @@ const zh = {
     intro: '打牌自然会解锁，奖励自动到账，不用做任务，也不用每天来领。',
     loginTitle: '每日登录奖励（每天第一次打开自动到账）',
     listTitle: '成就（每个奖励一次）',
-    claim: (n: number) => `领取 ${n}`,
-    earned: (names: string, total: number) => `🏆 ${names}　🪙 +${total}`,
+    claim: (n: number) => `领取 ${formatNumber(n)}`,
+    earned: (names: string, total: number) => `🏆 ${names}　🪙 +${formatNumber(total)}`,
     paid: '已到账',
     locked: '未达成',
     names: {
@@ -355,18 +368,18 @@ const zh = {
   fanCapped: (n: number) => `封顶 ${n} 番`,
   /** Fan with what it multiplies the base by: 0 番 is 1 倍. */
   fanTimes: (n: number) => `${n} 番（${2 ** n} 倍）`,
-  paysEach: (n: number) => `其余每家付 ${n}`,
-  paysOne: (name: string, n: number) => `${name} 付 ${n}`,
-  paysSeveral: (names: string[], n: number) => `${names.join('、')} 各付 ${n}`,
+  paysEach: (n: number) => `其余每家付 ${formatNumber(n)}`,
+  paysOne: (name: string, n: number) => `${name} 付 ${formatNumber(n)}`,
+  paysSeveral: (names: string[], n: number) => `${names.join('、')} 各付 ${formatNumber(n)}`,
   scoreColumns: { hand: '本局', total: '累计' },
   paymentExplain: {
-    directKong: (from: string, to: string, n: number) => `刮风：${to} 明杠，${from} 付 ${n}`,
-    addedKong: (from: string, to: string, n: number) => `刮风：${to} 补杠，${from} 付 ${n}`,
-    concealedKong: (from: string, to: string, n: number) => `下雨：${to} 暗杠，${from} 付 ${n}`,
-    callTransfer: (from: string, to: string, n: number) => `呼叫转移：${from} 杠后点炮，杠钱 ${n} 转给 ${to}`,
-    huaZhu: (from: string, to: string, n: number) => `查花猪：${from} 流局时手里还有三门牌，赔给 ${to} ${n}`,
-    daJiao: (from: string, to: string, n: number) => `查大叫：${from} 流局时没听牌，赔给听牌的 ${to} ${n}`,
-    kongRefund: (from: string, to: string, n: number) => `退税：${from} 流局时没听牌，退还杠钱 ${n} 给 ${to}`,
+    directKong: (from: string, to: string, n: number) => `刮风：${to} 明杠，${from} 付 ${formatNumber(n)}`,
+    addedKong: (from: string, to: string, n: number) => `刮风：${to} 补杠，${from} 付 ${formatNumber(n)}`,
+    concealedKong: (from: string, to: string, n: number) => `下雨：${to} 暗杠，${from} 付 ${formatNumber(n)}`,
+    callTransfer: (from: string, to: string, n: number) => `呼叫转移：${from} 杠后点炮，杠钱 ${formatNumber(n)} 转给 ${to}`,
+    huaZhu: (from: string, to: string, n: number) => `查花猪：${from} 流局时手里还有三门牌，赔给 ${to} ${formatNumber(n)}`,
+    daJiao: (from: string, to: string, n: number) => `查大叫：${from} 流局时没听牌，赔给听牌的 ${to} ${formatNumber(n)}`,
+    kongRefund: (from: string, to: string, n: number) => `退税：${from} 流局时没听牌，退还杠钱 ${formatNumber(n)} 给 ${to}`,
   } as Record<string, (from: string, to: string, n: number) => string>,
   tips: {
     swap: '换三张：选三张同一花色的牌换给别人。已经帮你选好了，直接点「确认换牌」也行。',
@@ -481,7 +494,7 @@ const zh = {
   },
   coins: '金币',
   dailyReward: '每日奖励',
-  claim: (n: number) => `领取 ${n.toLocaleString()} 金币`,
+  claim: (n: number) => `领取 ${formatNumber(n)} 金币`,
   claimed: '今天已领取',
   rewardDay: (d: number) => `第 ${d} 天`,
   rewardNote: '错过的天数不会清零，领完一轮重新开始。',
@@ -489,7 +502,7 @@ const zh = {
   brand: '麻将',
   brandSub: '四川血战',
   quickStart: '快速开始',
-  needMore: (n: number) => `还差 ${n.toLocaleString()} 金币`,
+  needMore: (n: number) => `还差 ${formatNumber(n)} 金币`,
   tutorialProgress: (done: number, total: number) => (done >= total ? '新手教程 已学完' : `新手教程 ${done}/${total}`),
   rewardReady: '今日奖励可领取',
   rewardTaken: '今日奖励已领取',
@@ -500,14 +513,14 @@ const zh = {
   timeLeft: (seconds: number) => `倒计时 ${seconds} 秒`,
   winds: ['东', '南', '西', '北'],
   tableNames: { practice: '练习场', low: '初级场', mid: '中级场', high: '高级场' } as Record<string, string>,
-  baseScoreN: (n: number) => `底分 ${n}`,
-  minCoinsN: (n: number) => `准入 ${n.toLocaleString()}`,
+  baseScoreN: (n: number) => `底分 ${formatNumber(n)}`,
+  minCoinsN: (n: number) => `准入 ${formatNumber(n)}`,
   noCoins: '不结算金币',
   privateRoom: '私人房',
   privateRoomHint: '免费创建，自定义底分、局数和规则',
   privateCreate: '开房',
   inviteCode: '房号',
-  maxBaseHint: (n: number) => `底分最高 ${n.toLocaleString()}，填 0 不结算金币`,
+  maxBaseHint: (n: number) => `底分最高 ${formatNumber(n)}，填 0 不结算金币`,
   rules: {
     huanSanZhang: '换三张',
     callTransfer: '呼叫转移',
@@ -596,8 +609,8 @@ const zh = {
   deleteAccount: '注销账号',
   deleteConfirmTitle: '确定注销账号？',
   deleteConfirmBody: '注销后，你的资料、金币和与 AI 牌友的记忆都会被删除，无法恢复。',
-  handCoins: (n: number) => `本局金币 ${n > 0 ? '+' : ''}${n.toLocaleString()}`,
-  gameCoins: (n: number) => `本场金币 ${n > 0 ? '+' : ''}${n.toLocaleString()}`,
+  handCoins: (n: number) => `本局金币 ${formatDelta(n)}`,
+  gameCoins: (n: number) => `本场金币 ${formatDelta(n)}`,
   awayResult: '你离开后，上一场牌局已由系统托管打完',
   ok: '知道了',
   chatRejected: {
@@ -640,6 +653,14 @@ const en: Strings = {
   syncing: 'Syncing table…',
   recovering: 'Play may continue while you’re offline. Check the latest table before acting again.',
   recoveringRoom: 'Checking the room. Controls will return when it’s in sync.',
+  gameErrors: {
+    badMessage: 'Request failed. Please try again.',
+    notInGame: 'No game in progress.',
+    illegalAction: 'That move is unavailable. Check the table and try again.',
+    protocolMismatch: 'Please update the app to keep playing.',
+    helloRequired: 'Still connecting. Please try again shortly.',
+    unauthorized: 'Session expired. Please sign in again.',
+  } satisfies Record<ErrorCode, string>,
   waitingResponse: 'Waiting for the server…',
   reconnectNow: 'Offline · Reconnect',
   swapHint: 'Suggested three tiles are selected — tap to change (one suit)',
@@ -649,7 +670,7 @@ const en: Strings = {
   dingqueWaiting: 'Waiting for the others to pick their void suit…',
   voidSuit: (suit: string) => `Void: ${suit}`,
   tileShort: (rank: number, suit: string) => `${rank} ${suit}`,
-  tileSpoken: (rank: number, suit: Suit) => `${rank} ${['Characters', 'Bamboo', 'Dots'][suit]}`,
+  tileSpoken: (rank: number, suit: Suit) => `${rank} ${enNames.suits[suit]}`,
   pong: 'Pong',
   kong: 'Kong',
   hu: 'Win',
@@ -668,7 +689,7 @@ const en: Strings = {
   confirm: 'OK',
   wall: 'Wall',
   dealer: 'Dealer',
-  tilesInHand: (n: number) => `${n} tiles`,
+  tilesInHand: (n: number) => `${n} ${plural(n, 'tile')}`,
   robbed: 'Robbed!',
   handResult: 'Hand result',
   gameResult: 'Game result',
@@ -715,9 +736,9 @@ const en: Strings = {
     recent: 'Recent hands · Tap to replay',
     regulars: 'Table regulars',
     regularsHint: 'AI characters you have played with',
-    together: (hands: number) => `${hands} hands together`,
-    headToHead: (mine: number, theirs: number) => `You won ${mine} · they won ${theirs}`,
-    dealIns: (mine: number, theirs: number) => `You fed them ${mine} · they fed you ${theirs}`,
+    together: (hands: number) => `${formatNumber(hands)} ${plural(hands, 'hand')} together`,
+    headToHead: (mine: number, theirs: number) => `You won ${formatNumber(mine)} · they won ${formatNumber(theirs)}`,
+    dealIns: (mine: number, theirs: number) => `You fed them ${formatNumber(mine)} · they fed you ${formatNumber(theirs)}`,
     bond: (hands: number, rival: boolean) => (rival ? 'Nemesis' : hands >= 40 ? 'Old friend' : hands >= 8 ? 'Regular' : 'New face'),
     empty: 'No finished hands yet',
     won: (fan: number, selfDraw: boolean) => `${selfDraw ? 'Self-draw' : 'Win'} · ${fan} fan`,
@@ -742,9 +763,9 @@ const en: Strings = {
   },
   rank: {
     tiers: { novice: 'Novice', adept: 'Adept', expert: 'Expert', master: 'Master', saint: 'Grandmaster' } as Record<string, string>,
-    label: (tier: string, points: number) => `${tier} · ${points} pts`,
-    toNext: (n: number) => `${n} pts to the next rank`,
-    result: (place: number, change: number) => `Place ${place} · rank ${change >= 0 ? '+' : ''}${change}`,
+    label: (tier: string, points: number) => `${tier} · ${formatNumber(points)} ${plural(points, 'pt')}`,
+    toNext: (n: number) => `${formatNumber(n)} ${plural(n, 'pt')} to the next rank`,
+    result: (place: number, change: number) => `Place ${place} · rank ${change >= 0 ? '+' : ''}${formatNumber(change)}`,
     promoted: (tier: string) => `Promoted to ${tier}!`,
     note: 'Only coin tables (Beginner and up) count for rank',
   },
@@ -763,7 +784,7 @@ const en: Strings = {
     openSeat: 'Open seat',
     host: 'Host',
     offline: 'offline',
-    rules: (hands: number, mode: string) => `${mode} · ${hands} hands · points only`,
+    rules: (hands: number, mode: string) => `${mode} · ${formatNumber(hands)} ${plural(hands, 'hand')} · points only`,
     leave: 'Leave room',
     start: 'Start',
     startWithAi: 'Start with AI',
@@ -792,8 +813,8 @@ Tap to join: ${url}`,
     intro: 'They unlock as you play and pay out by themselves: no tasks, no daily check-ins.',
     loginTitle: 'Login reward (paid automatically on your first visit each day)',
     listTitle: 'Achievements (one reward each)',
-    claim: (n: number) => `Claim ${n}`,
-    earned: (names: string, total: number) => `🏆 ${names}  🪙 +${total}`,
+    claim: (n: number) => `Claim ${formatNumber(n)}`,
+    earned: (names: string, total: number) => `🏆 ${names}  🪙 +${formatNumber(total)}`,
     paid: 'Paid',
     locked: 'Not yet',
     names: {
@@ -840,7 +861,7 @@ Tap to join: ${url}`,
     hint: 'Tap one to jump to that move',
     chip: (step: number, played: string, better: string) => `Move ${step}: ${played} → ${better}`,
     shanten: (played: string, better: string) => `Discarding ${played} set the hand back; ${better} was better`,
-    acceptance: (played: string, better: string, a: number, b: number) => `Discarding ${better} keeps ${b} useful draws; ${played} leaves only ${a}`,
+    acceptance: (played: string, better: string, a: number, b: number) => `Discarding ${better} keeps ${b} ${plural(b, 'useful draw')}; ${played} leaves only ${a}`,
   },
   replay: {
     title: (i: number) => `Replay · hand ${i + 1}`,
@@ -870,18 +891,18 @@ Tap to join: ${url}`,
   selfDrawBonus: 'plus one base score',
   fanCapped: (n: number) => `capped at ${n} fan`,
   fanTimes: (n: number) => `${n} fan (×${2 ** n})`,
-  paysEach: (n: number) => `each other player pays ${n}`,
-  paysOne: (name: string, n: number) => `${name} pays ${n}`,
-  paysSeveral: (names: string[], n: number) => `${names.join(', ')} each pay ${n}`,
+  paysEach: (n: number) => `each other player pays ${formatNumber(n)}`,
+  paysOne: (name: string, n: number) => `${name} pays ${formatNumber(n)}`,
+  paysSeveral: (names: string[], n: number) => `${names.join(', ')} each pay ${formatNumber(n)}`,
   scoreColumns: { hand: 'This hand', total: 'Total' },
   paymentExplain: {
-    directKong: (from: string, to: string, n: number) => `Exposed kong by ${to}: ${from} pays ${n}`,
-    addedKong: (from: string, to: string, n: number) => `Added kong by ${to}: ${from} pays ${n}`,
-    concealedKong: (from: string, to: string, n: number) => `Concealed kong by ${to}: ${from} pays ${n}`,
-    callTransfer: (from: string, to: string, n: number) => `Kong transfer: ${from} dealt in right after a kong, passing ${n} of kong money to ${to}`,
-    huaZhu: (from: string, to: string, n: number) => `Flower Pig: ${from} still held three suits at the draw, pays ${to} ${n}`,
-    daJiao: (from: string, to: string, n: number) => `Not ready: ${from} wasn't ready at the draw, pays ${to} ${n}`,
-    kongRefund: (from: string, to: string, n: number) => `Kong refund: ${from} wasn't ready at the draw, returns ${n} to ${to}`,
+    directKong: (from: string, to: string, n: number) => `Exposed kong by ${to}: ${from} pays ${formatNumber(n)}`,
+    addedKong: (from: string, to: string, n: number) => `Added kong by ${to}: ${from} pays ${formatNumber(n)}`,
+    concealedKong: (from: string, to: string, n: number) => `Concealed kong by ${to}: ${from} pays ${formatNumber(n)}`,
+    callTransfer: (from: string, to: string, n: number) => `Kong transfer: ${from} dealt in right after a kong, passing ${formatNumber(n)} of kong money to ${to}`,
+    huaZhu: (from: string, to: string, n: number) => `Flower Pig: ${from} still held three suits at the draw, pays ${to} ${formatNumber(n)}`,
+    daJiao: (from: string, to: string, n: number) => `Not ready: ${from} wasn't ready at the draw, pays ${to} ${formatNumber(n)}`,
+    kongRefund: (from: string, to: string, n: number) => `Kong refund: ${from} wasn't ready at the draw, returns ${formatNumber(n)} to ${to}`,
   },
   tips: {
     swap: 'Swap three: pass three tiles of one suit to another player. They are already picked for you, so you can just confirm.',
@@ -994,7 +1015,7 @@ Tap to join: ${url}`,
   },
   coins: 'Coins',
   dailyReward: 'Daily reward',
-  claim: (n: number) => `Claim ${n.toLocaleString()} coins`,
+  claim: (n: number) => `Claim ${formatNumber(n)} ${plural(n, 'coin')}`,
   claimed: 'Claimed today',
   rewardDay: (d: number) => `Day ${d}`,
   rewardNote: "Missed days don't reset your progress; the cycle restarts after the last day.",
@@ -1002,7 +1023,7 @@ Tap to join: ${url}`,
   brand: 'Mahjong',
   brandSub: 'Sichuan Bloody Battle',
   quickStart: 'Quick start',
-  needMore: (n: number) => `Need ${n.toLocaleString()} more coins`,
+  needMore: (n: number) => `Need ${formatNumber(n)} more ${plural(n, 'coin')}`,
   tutorialProgress: (done: number, total: number) => (done >= total ? 'Tutorial complete' : `Tutorial ${done}/${total}`),
   rewardReady: "Today's reward is ready",
   rewardTaken: "Today's reward claimed",
@@ -1010,17 +1031,17 @@ Tap to join: ${url}`,
   startLesson: 'Start lesson',
   continueLesson: 'Continue',
   activeWind: (wind: string) => `Active wind: ${wind}`,
-  timeLeft: (seconds: number) => `${seconds} seconds left`,
+  timeLeft: (seconds: number) => `${seconds} ${plural(seconds, 'second')} left`,
   winds: ['E', 'S', 'W', 'N'],
   tableNames: { practice: 'Practice', low: 'Beginner', mid: 'Intermediate', high: 'Advanced' },
-  baseScoreN: (n: number) => `Base ${n}`,
-  minCoinsN: (n: number) => `Min ${n.toLocaleString()}`,
+  baseScoreN: (n: number) => `Base ${formatNumber(n)}`,
+  minCoinsN: (n: number) => `Min ${formatNumber(n)}`,
   noCoins: 'No coins at stake',
   privateRoom: 'Private room',
   privateRoomHint: 'Free to create: choose base score, hands and rules',
   privateCreate: 'Create',
   inviteCode: 'Room',
-  maxBaseHint: (n: number) => `Base score up to ${n.toLocaleString()}. Enter 0 to play without coins`,
+  maxBaseHint: (n: number) => `Base score up to ${formatNumber(n)}. Enter 0 to play without coins`,
   rules: {
     huanSanZhang: 'Swap three',
     callTransfer: 'Kong transfer',
@@ -1109,8 +1130,8 @@ Tap to join: ${url}`,
   deleteAccount: 'Delete account',
   deleteConfirmTitle: 'Delete your account?',
   deleteConfirmBody: 'Your profile, coins and memories with the AI players will be deleted. This cannot be undone.',
-  handCoins: (n: number) => `This hand ${n > 0 ? '+' : ''}${n.toLocaleString()} coins`,
-  gameCoins: (n: number) => `This game ${n > 0 ? '+' : ''}${n.toLocaleString()} coins`,
+  handCoins: (n: number) => `This hand ${formatDelta(n)} ${plural(n, 'coin')}`,
+  gameCoins: (n: number) => `This game ${formatDelta(n)} ${plural(n, 'coin')}`,
   awayResult: 'While you were away, auto-play finished your last game',
   ok: 'OK',
   chatRejected: {
@@ -1124,9 +1145,8 @@ Tap to join: ${url}`,
 
 export const SUIT_NAMES: Record<Suit, string> = { ...zhNames.suits };
 export const TILE_SUITS: Record<Suit, string> = { ...zhNames.tileSuits };
-export const RANK_NAMES: string[] = [...zhNames.ranks];
 /** Chinese numerals, printed on Characters tiles in every language. */
-export const RANK_NAMES_ZH: readonly string[] = [...zhNames.ranks];
+export const RANK_NAMES_ZH: readonly string[] = [...'一二三四五六七八九'];
 export const PATTERN_NAMES: Record<Pattern, string> = { ...zhNames.patterns };
 export const PAYMENT_NAMES: Record<string, string> = { ...zhNames.payments };
 export const T: Strings = { ...zh };
@@ -1146,16 +1166,19 @@ const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
  */
 export function formatTime(ms: number | string): string {
   const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function formatDate(ms: number | string): string {
   const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
   return current === 'en' ? `${MONTHS_EN[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 export function formatDateTime(ms: number | string): string {
-  return `${formatDate(ms)} ${formatTime(ms)}`;
+  const date = formatDate(ms);
+  return date === '—' ? date : `${date} ${formatTime(ms)}`;
 }
 
 /** Switches every catalog in place; callers re-render (the app root remounts on change). */
@@ -1165,7 +1188,6 @@ export function setLocale(locale: Locale): void {
   Object.assign(T, locale === 'en' ? en : zh);
   Object.assign(SUIT_NAMES, names.suits);
   Object.assign(TILE_SUITS, names.tileSuits);
-  RANK_NAMES.splice(0, RANK_NAMES.length, ...names.ranks);
   Object.assign(PATTERN_NAMES, names.patterns);
   Object.assign(PAYMENT_NAMES, names.payments);
 }

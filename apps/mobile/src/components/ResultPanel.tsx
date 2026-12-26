@@ -5,7 +5,7 @@ import type { RankResult, TableSnapshot } from '@mahjong/protocol';
 import { Coins, Medal } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { PATTERN_NAMES, PAYMENT_NAMES, T } from '../strings';
+import { formatDelta, formatNumber, PATTERN_NAMES, PAYMENT_NAMES, T } from '../strings';
 import { scoreRows } from '../game/scoreRows';
 import { Btn } from './ActionBar';
 import { useOverlayEdges } from './Felt';
@@ -48,7 +48,8 @@ export function ResultPanel({ hidden, chatButton, table, result, handCoins, game
   const { width, height, fontScale } = useWindowDimensions();
   const compact = height < 430;
   const edges = useOverlayEdges(compact ? 6 : 12);
-  const flow = fontScale >= 1.35 || height - Number(edges.paddingTop) - Number(edges.paddingBottom) < 240;
+  const wideScores = [...result.deltas, ...table.totals].some(n => formatDelta(n).length * fontScale > 7);
+  const flow = wideScores || fontScale >= 1.35 || height - Number(edges.paddingTop) - Number(edges.paddingBottom) < 240;
   const handTile = Math.max(16, Math.min(34, Math.floor((Math.min(width - 24, PANEL_MAX_WIDTH) - 61) / 14)));
   const name = (seat: Seat) => table.seats[seat].name;
   // Who actually paid: on a self-draw only the players still in the hand (血战 winners who left don't).
@@ -134,9 +135,9 @@ export function ResultPanel({ hidden, chatButton, table, result, handCoins, game
                     {s.seat === table.view.seat ? T.me : ''} {tag(s.seat)}
                   </Text>
                   <Text style={[flow ? styles.fullCell : styles.num, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>
-                    {flow && T.scoreColumns.hand + T.colon}{delta > 0 ? `+${delta}` : delta}
+                    {flow && T.scoreColumns.hand + T.colon}{formatDelta(delta)}
                   </Text>
-                  <Text style={flow ? styles.fullCell : styles.total}>{flow && T.scoreColumns.total + T.colon}{total}</Text>
+                  <Text style={flow ? styles.fullCell : styles.total}>{flow && T.scoreColumns.total + T.colon}{formatNumber(total)}</Text>
                 </View>
               );
             })}
@@ -172,7 +173,7 @@ export function ResultPanel({ hidden, chatButton, table, result, handCoins, game
             .filter((p) => p.reason !== 'win')
             .map((p, i) => (
               <Text key={i} style={styles.details}>
-                • {T.paymentExplain[p.reason]?.(name(p.from), name(p.to), p.amount) ?? `${PAYMENT_NAMES[p.reason]}${T.colon}${name(p.from)} → ${name(p.to)} ${p.amount}`}
+                • {T.paymentExplain[p.reason]?.(name(p.from), name(p.to), p.amount) ?? `${PAYMENT_NAMES[p.reason]}${T.colon}${name(p.from)} → ${name(p.to)} ${formatNumber(p.amount)}`}
               </Text>
             ))}
           <DealCheck deal={table.deal} committedAt={committedAt} />

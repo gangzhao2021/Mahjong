@@ -13,7 +13,7 @@ import { Melds } from '../components/TableParts';
 import { Tile } from '../components/Tile';
 import { scheduleReview, type ReviewNote } from '../game/review';
 import { api } from '../net/api';
-import { formatDateTime, getLocale, RANK_NAMES, SUIT_NAMES, T } from '../strings';
+import { formatDelta, formatNumber, formatDateTime, getLocale, SUIT_NAMES, T } from '../strings';
 
 export function HistoryScreen({ token, onClose }: { token: string; onClose(): void }) {
   const { width, height } = useViewport();
@@ -49,7 +49,6 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
     setOpening(h);
     api.replay(token, h.gameId, h.handIndex).then(setReplay, () => setRetryHand(h)).finally(() => setOpening(null));
   };
-  const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '—');
 
   return (
     <Felt style={screenInsets(width, height)}>
@@ -61,14 +60,7 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
         <LoadFeedback dark failed={failed} onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
       ) : (
         <ScrollView contentContainerStyle={styles.body}>
-          <View style={styles.stats}>
-            <Stat label={T.record.games} value={String(stats.gamesPlayed)} />
-            <Stat label={T.record.hands} value={String(stats.handsPlayed)} />
-            <Stat label={T.record.winRate} value={pct(stats.wins, stats.handsPlayed)} />
-            <Stat label={T.record.selfDraws} value={String(stats.selfDraws)} />
-            <Stat label={T.record.dealInRate} value={pct(stats.dealIns, stats.handsPlayed)} />
-            <Stat label={T.record.bestFan} value={stats.bestFan === null ? '—' : T.fan(stats.bestFan)} />
-          </View>
+          <Stats stats={stats} />
           <View style={styles.tabs}>
             <Text style={styles.section}>{showPlayers ? T.record.regularsHint : hands.length ? T.record.recent : T.record.hands}</Text>
             {relations.length > 0 && (
@@ -95,7 +87,7 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
                     </Text>
                     <Text style={styles.when}>{formatDateTime(h.endedAt)}</Text>
                   </View>
-                  <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{delta > 0 ? `+${delta}` : delta}</Text>
+                  <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{formatDelta(delta)}</Text>
                   {opening === h ? <ActivityIndicator color={colors.highlight} /> : <ChevronRight size={18} color={colors.subtle} />}
                 </Pressable>
                 {retryHand === h && <LoadFeedback dark failed onRetry={() => open(h)} />}
@@ -128,17 +120,34 @@ function Regular({ r }: { r: CharacterRelation }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  const { large } = useViewport();
+function Stats({ stats }: { stats: PlayerStats }) {
+  const { width, height, fontScale, large } = useViewport();
+  const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : '—');
+  const cells = [
+    [T.record.games, formatNumber(stats.gamesPlayed)],
+    [T.record.hands, formatNumber(stats.handsPlayed)],
+    [T.record.winRate, pct(stats.wins, stats.handsPlayed)],
+    [T.record.selfDraws, formatNumber(stats.selfDraws)],
+    [T.record.dealInRate, pct(stats.dealIns, stats.handsPlayed)],
+    [T.record.bestFan, stats.bestFan === null ? '—' : T.fan(stats.bestFan)],
+  ];
+  // Choose one column count for both rows, including space for grouping separators.
+  const available = Math.min(900, width - 2 * screenInsets(width, height).paddingHorizontal);
+  const cellWidth = Math.max(88, ...cells.map(([, value]) => value.length * 15 + 8)) * fontScale;
+  const basis = !large && available >= 3 * cellWidth + 12 ? '30%' : available >= 2 * cellWidth + 6 ? '46%' : '100%';
   return (
-    <View accessible style={[styles.stat, large && { flexBasis: '46%' }]}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={styles.stats}>
+      {cells.map(([label, value]) => (
+        <View key={label} accessible style={[styles.stat, { flexBasis: basis }]}>
+          <Text style={styles.statValue}>{value}</Text>
+          <Text style={styles.statLabel}>{label}</Text>
+        </View>
+      ))}
     </View>
   );
 }
 
-const tileName = (t: TileKind) => `${RANK_NAMES[rankOf(t) - 1]}${SUIT_NAMES[suitOf(t)]}`;
+const tileName = (t: TileKind) => T.tileSpoken(rankOf(t), suitOf(t));
 
 function describe(a: Action, name: (s: Seat) => string): string {
   const r = T.replay;
@@ -307,9 +316,9 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   body: { gap: 10, paddingBottom: 20, maxWidth: 900, width: '100%', alignSelf: 'center' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  stat: { flexGrow: 1, flexBasis: '30%', backgroundColor: colors.pine, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  stat: { flexGrow: 1, paddingHorizontal: 4, backgroundColor: colors.pine, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
   statValue: { color: colors.highlight, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  statLabel: { color: colors.subtle, fontSize: 12, fontWeight: '700' },
+  statLabel: { textAlign: 'center', color: colors.subtle, fontSize: 12, fontWeight: '700' },
   section: { flex: 1, color: colors.subtle, fontWeight: '800', marginTop: 6 },
   regulars: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   regular: { flexGrow: 1, flexBasis: 220, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, padding: 10 },

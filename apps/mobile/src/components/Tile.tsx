@@ -1,7 +1,7 @@
 import { HIDDEN_TILE, rankOf, suitOf, type Tile as TileKind } from '@mahjong/engine';
 import { memo } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
-import { RANK_NAMES, SUIT_NAMES } from '../strings';
+import { T } from '../strings';
 import { TileFace } from './TileFace';
 
 export interface TileProps {
@@ -33,7 +33,7 @@ function TileView({ tile, width, back, dimmed, highlighted, rotated, style }: Ti
     <View
       style={[styles.tile, styles.face, box, highlighted && styles.highlighted, dimmed && styles.dimmed, style]}
       accessible
-      accessibilityLabel={`${RANK_NAMES[rankOf(tile) - 1]} ${SUIT_NAMES[suit]}`}
+      accessibilityLabel={T.tileSpoken(rankOf(tile), suit)}
     >
       <View style={rotated ? { transform: [{ rotate: rotated === 'ccw' ? '-90deg' : '90deg' }] } : null}>
         <TileFace tile={tile} width={faceW} height={faceH} />

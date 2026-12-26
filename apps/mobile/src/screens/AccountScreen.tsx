@@ -14,7 +14,7 @@ import { updateSoundSettings, useSoundSettings } from '../audio/sound';
 import { BanterPicker } from '../components/Chat';
 import { formStyles, Sheet } from '../components/Sheet';
 import { api, ApiError, type LedgerEntry } from '../net/api';
-import { formatDateTime, T } from '../strings';
+import { formatDelta, formatNumber, formatDateTime, T } from '../strings';
 import { credentialsFor, errorText, PhoneLogin } from './LoginScreen';
 
 interface Props {
@@ -105,7 +105,7 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
         </View>
         <View style={styles.balance}>
           <Coins size={16} color={colors.highlight} />
-          <Text style={styles.coins}>{account.balance.toLocaleString()}</Text>
+          <Text style={styles.coins}>{formatNumber(account.balance)}</Text>
         </View>
       </View>
       <Choices role="tab" options={['profile', 'signInMethods', 'history'] as const} value={tab}
@@ -192,9 +192,9 @@ export function AccountScreen({ initialTab, info, token, account, onAccount, onB
               </View>
               <View style={styles.amounts}>
                 <Text style={[styles.ledgerAmount, e.amount >= 0 ? styles.plus : styles.minus]}>
-                  {e.amount > 0 ? '+' : ''}{e.amount.toLocaleString()}
+                  {formatDelta(e.amount)}
                 </Text>
-                <Text style={styles.ledgerBalance}>{T.balanceLabel} {e.balanceAfter.toLocaleString()}</Text>
+                <Text style={styles.ledgerBalance}>{T.balanceLabel} {formatNumber(e.balanceAfter)}</Text>
               </View>
             </View>
           ))}
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
   chip: { backgroundColor: '#e0f2f1', color: '#004d40', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   ledger: { gap: 2 },
   ledgerRow: { flexDirection: 'row', gap: 6, alignItems: 'center', borderBottomWidth: 1, borderColor: '#e2dfd5', paddingVertical: 9, flexWrap: 'wrap' },
-  entry: { flexGrow: 1, flexBasis: 95, gap: 3 },
+  entry: { flexGrow: 1, flexBasis: 122, gap: 3 },
   amounts: { alignItems: 'flex-end', gap: 3 },
   ledgerType: { color: colors.ink, fontWeight: '700' },
   ledgerAmount: { fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
