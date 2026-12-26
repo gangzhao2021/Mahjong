@@ -19,7 +19,7 @@ import { AchievementsSheet } from './AchievementsSheet';
 import { FriendRoomEntrySheet, WaitingRoomSheet, type FriendActions } from './FriendRoomSheet';
 import { TileFan } from '../components/TileFan';
 import type { ConnectionStatus } from '../net/useGame';
-import { getLocale, T, tableName } from '../strings';
+import { formatNumber, getLocale, T, tableName } from '../strings';
 
 interface Props {
   info: ServerInfo;
@@ -65,6 +65,9 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
   const single = large && width / fontScale < 390;
   // Two cards side by side on a phone leave little room for English table names.
   const narrow = portrait ? width < 460 : width < 860;
+  const balance = formatNumber(account.balance);
+  const rank = T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points);
+  const stackProfile = large || (width / fontScale < 420 && (balance.length > 9 || rank.length > 19));
   const tiny = width < 360;
   const shortPortrait = portrait && height < 740;
   const hideChip = large || getLocale() === 'en' && (portrait ? tiny : width < 620);
@@ -255,16 +258,16 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
 
   const header = (
     <>
-      <View style={[styles.top, styles.capped, large && styles.stacked]}>
-        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }, large && styles.wideProfile]} onPress={() => onOpenAccount('profile')} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, account.balance, T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)].join(', ')}>
+      <View style={[styles.top, styles.capped, stackProfile && styles.stacked]}>
+        <Pressable style={[styles.profile, tiny && { flexGrow: 1 }, stackProfile && styles.wideProfile]} onPress={() => onOpenAccount('profile')} accessibilityRole="button" accessibilityLabel={[T.account, account.nickname, balance, rank].join(', ')}>
           {!tiny && <Text allowFontScaling={false} style={styles.avatar}>{account.avatar}</Text>}
           <View style={{ flexShrink: 1 }}>
             <Text style={styles.nickname} numberOfLines={large ? undefined : 1}>{account.nickname}</Text>
             <View style={styles.inline}>
               <Coins size={13} color="#ffda75" />
-              <Text style={styles.coins} numberOfLines={large ? undefined : 1}>{account.balance.toLocaleString()}</Text>
+              <Text style={styles.coins}>{balance}</Text>
             </View>
-            <Text style={styles.rank} numberOfLines={large ? undefined : 1}>{T.rank.label(T.rank.tiers[account.rank.tier], account.rank.points)}</Text>
+            <Text style={styles.rank}>{rank}</Text>
           </View>
           {width >= 375 && <ChevronRight size={14} color="#bdd8c8" />}
         </Pressable>
@@ -295,7 +298,7 @@ export function LobbyScreen({ info, token, account, status, onRetry, onAccount, 
   const interrupted = online ? null : status === 'offline'
     ? <Btn primary label={T.reconnectNow} onPress={onRetry} />
     : <Text accessibilityLiveRegion="polite" style={formStyles.hint}>{T.reconnecting}</Text>;
-  const scrollHeader = large || short || (remindBind && height < 480);
+  const scrollHeader = stackProfile || short || (remindBind && height < 480);
   const covered = !!friendRoom || friendOpen || settingsOpen || privateOpen || achievementsOpen;
   return (
     <Felt>
@@ -437,7 +440,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingVertical: 6,
     paddingHorizontal: 7,
-    maxWidth: 220,
+    maxWidth: 260,
   },
   avatar: { fontSize: 23, width: 34, lineHeight: 34, textAlign: 'center', borderRadius: 17, overflow: 'hidden', backgroundColor: '#f8eed3' },
   nickname: { color: '#fff', fontWeight: '800', fontSize: 15 },

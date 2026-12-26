@@ -34,6 +34,8 @@ it('clears stale waiting rooms on welcome and ignores late messages after logout
   useGame('test-session', unauthorized);
   const welcome = { type: 'welcome', playerId: 'one', account: { playerId: 'one' }, inGame: false };
   receive(welcome);
+  receive({ type: 'error', code: 'illegalAction', message: 'Internal details' });
+  expect(state.error).toEqual({ code: 'illegalAction', at: expect.any(Number) });
   receive({ type: 'friendRoom', room: { code: '123456' } });
   expect(state.friendRoom?.code).toBe('123456');
   receive(welcome);

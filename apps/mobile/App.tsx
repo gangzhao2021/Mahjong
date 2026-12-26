@@ -28,7 +28,7 @@ import { LobbyScreen } from './src/screens/LobbyScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RealNameScreen } from './src/screens/RealNameScreen';
 import { loadTutorialProgress, TutorialScreen } from './src/tutorial/TutorialScreen';
-import { changeLocale } from './src/i18n';
+import { changeLocale, chinaBuild } from './src/i18n';
 import { getLocale, T } from './src/strings';
 
 /** Development only: `?tiles` on web shows every tile face. */
@@ -151,7 +151,7 @@ function Main() {
   const musicOn = tutorialOpen || (!!token && !!game.account);
   useAudioSession(musicOn);
 
-  const errorToast = useToast(game.error, game.error ? game.error.length : undefined);
+  const errorToast = useToast(game.error ? T.gameErrors[game.error.code] ?? T.gameErrors.badMessage : null, game.error?.at);
   const chatToast = useToast(game.chatRejected ? T.chatRejected[game.chatRejected.reason] : null, game.chatRejected?.at, 2500);
   const startToast = useToast(game.startRejected ? T.startRejected[game.startRejected.reason] : null, game.startRejected?.at, 4000);
   const noticeToast = useToast(game.notice ? T.limitEnding : null, game.notice?.at, 6000);
@@ -189,7 +189,7 @@ function Main() {
     screen = <TutorialScreen done={progress} setDone={setProgress} onExit={() => setTutorialOpen(false)} />;
   } else if (consented === false) {
     // Nothing is collected until the player agrees (PRD Appendix D.7).
-    screen = <ConsentScreen onAgree={() => setConsented(true)} onOpenTutorial={() => setTutorialOpen(true)} global={info?.region !== 'china'} />;
+    screen = <ConsentScreen onAgree={() => setConsented(true)} onOpenTutorial={() => setTutorialOpen(true)} global={!chinaBuild && info?.region !== 'china'} />;
   } else if (!info || token === undefined || consented === undefined || (token && (!game.account || (syncing && !game.table && !game.friendRoom)))) {
     screen = (
       <Felt>

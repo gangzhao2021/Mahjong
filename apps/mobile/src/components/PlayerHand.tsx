@@ -7,7 +7,7 @@ import { colors } from '../theme';
 import { rankOf, suitOf, type Suit, type Tile as TileKind } from '@mahjong/engine';
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import { RANK_NAMES, SUIT_NAMES, T } from '../strings';
+import { T } from '../strings';
 import { handAction, trackGesture, type Gesture } from './handGesture';
 import { Tile, TILE_RATIO } from './Tile';
 
@@ -138,7 +138,7 @@ const HandTileView = memo(function HandTileView({ itemKey, tile, width, gap, sel
 
   // Marks above the tile differ in shape as well as colour; screen readers get them as words.
   const marks = [kongable && T.tileMarks.kong, received && T.tileMarks.received, ready && T.tileMarks.ready].filter(Boolean);
-  const label = [`${RANK_NAMES[rankOf(item.tile) - 1]} ${SUIT_NAMES[suitOf(item.tile)]}`, ...marks].join(', ');
+  const label = [T.tileSpoken(rankOf(item.tile), suitOf(item.tile)), ...marks].join(', ');
 
   return (
     <View

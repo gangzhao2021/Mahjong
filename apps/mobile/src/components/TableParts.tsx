@@ -4,7 +4,7 @@ import type { DiscardRecord, Meld, Suit, WinRecord } from '@mahjong/engine';
 import type { AiLevel, SeatInfo } from '@mahjong/protocol';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SUIT_NAMES, T } from '../strings';
+import { formatDelta, SUIT_NAMES, T } from '../strings';
 import { sameDiscards } from './sameDiscards';
 import { PopIn } from './PopIn';
 import { useSeconds } from './TableClock';
@@ -111,7 +111,7 @@ export function SeatCard({ info, score, voidSuit, dealer, active, win, winCount 
             </Text>
           )}
         </View>
-        <Text maxFontSizeMultiplier={1.3} style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>{score > 0 ? `+${score}` : score}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>{formatDelta(score)}</Text>
         {won ? (
           <Text maxFontSizeMultiplier={1.3} style={styles.winText}>{winCount > 1 ? T.winTimes(winCount) : win.selfDraw ? T.zimo : T.hu}</Text>
         ) : (
@@ -135,7 +135,7 @@ export function SeatCard({ info, score, voidSuit, dealer, active, win, winCount 
           {voidSuit !== null && !won && <Text maxFontSizeMultiplier={1.3} style={[styles.badge, styles.voidBadge]}>{T.voidSuit(SUIT_NAMES[voidSuit])}</Text>}
         </View>
         <Text maxFontSizeMultiplier={1.3} style={[styles.score, score > 0 ? styles.plus : score < 0 ? styles.minus : null]}>
-          {score > 0 ? `+${score}` : score}
+          {formatDelta(score)}
           {!info.isHuman && !won ? `  · ${T.tilesInHand(handCount)}` : ''}
           {info.personality && !won ? <Text maxFontSizeMultiplier={1.3} style={styles.personality}>{`  ${info.personality}`}</Text> : null}
         </Text>

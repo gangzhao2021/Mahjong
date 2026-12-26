@@ -18,6 +18,7 @@ import {
   type FriendRoomInfo,
   type FriendRoomRejection,
   type EarnedReward,
+  type ErrorCode,
   type StartRejection,
   type StickerId,
   type TableSnapshot,
@@ -51,7 +52,7 @@ export interface GameState {
   receivedAt: number;
   /** Recent events with an increasing id and arrival time, for callouts and sounds. */
   events: TimedEvent[];
-  error: string | null;
+  error: { code: ErrorCode; at: number } | null;
   /** Table chat, oldest first. */
   chat: LocalChatEntry[];
   catalog: ChatCatalog | null;
@@ -238,7 +239,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
             setState((s) => ({ ...s, blocked: [...s.blocked, msg.seat] }));
             break;
           case 'error':
-            setState((s) => ({ ...s, error: msg.message }));
+            setState((s) => ({ ...s, error: { code: msg.code, at: Date.now() } }));
             break;
         }
       },

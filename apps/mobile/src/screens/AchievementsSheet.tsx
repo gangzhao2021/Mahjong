@@ -8,7 +8,7 @@ import { LoadFeedback } from '../components/LoadFeedback';
 import { Btn } from '../components/ActionBar';
 import { Sheet } from '../components/Sheet';
 import { api } from '../net/api';
-import { formatDate, T } from '../strings';
+import { formatNumber, formatDate, T } from '../strings';
 
 export function AchievementsSheet({ token, account, onAccount, onClose }: { token: string; account: AccountSummary; onAccount(a: AccountSummary): void; onClose(): void }) {
   const [status, setStatus] = useState<AchievementsStatus | null>(null);
@@ -60,7 +60,7 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
             {r.cycle.map((amount, i) => (
               <View key={i} style={[styles.day, i === r.dayIndex && styles.dayNext, i < r.dayIndex && styles.dayDone]}>
                 <Text style={styles.dayLabel}>{T.rewardDay(i + 1)}</Text>
-                <Text style={styles.dayAmount}>{amount.toLocaleString()}</Text>
+                <Text style={styles.dayAmount}>{formatNumber(amount)}</Text>
               </View>
             ))}
           </View>
@@ -75,7 +75,7 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
                 <View style={styles.text}>
                   <Text style={styles.name}>{T.achievements.names[a.id]}</Text>
                   <Text style={styles.detail}>
-                    {a.unlockedAt !== null ? formatDate(a.unlockedAt) : T.achievements.locked} · 🪙 {a.reward.toLocaleString()}
+                    {a.unlockedAt !== null ? formatDate(a.unlockedAt) : T.achievements.locked} · 🪙 {formatNumber(a.reward)}
                   </Text>
                 </View>
                 {earned && a.claimed ? (
@@ -105,11 +105,11 @@ const styles = StyleSheet.create({
   intro: { ...typography.hint, color: colors.muted },
   section: { ...typography.section, color: colors.ink, marginTop: 4 },
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  day: { flexGrow: 1, flexBasis: 46, gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.soft, alignItems: 'center' },
+  day: { flexGrow: 1, paddingHorizontal: 6, gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.soft, alignItems: 'center' },
   dayNext: { backgroundColor: colors.highlight },
   dayDone: { backgroundColor: '#dcefe4' },
   dayLabel: { fontSize: 12, color: colors.body },
-  dayAmount: { fontWeight: '800', color: colors.ink, fontSize: 12 },
+  dayAmount: { fontVariant: ['tabular-nums'], fontWeight: '800', color: colors.ink, fontSize: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, backgroundColor: '#fff1cd', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
   locked: { backgroundColor: colors.soft },
   icon: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#dde4de', alignItems: 'center', justifyContent: 'center' },
