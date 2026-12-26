@@ -17,10 +17,13 @@ import { api, ApiError, type LedgerEntry } from '../net/api';
 import { formatDelta, formatNumber, formatDateTime, T } from '../strings';
 import { credentialsFor, errorText, PhoneLogin } from './LoginScreen';
 
-function ledgerDetail({ type, meta, amount }: LedgerEntry): string {
+function ledgerDetail({ type, meta, amount, ref }: LedgerEntry): string {
+  if (type === 'achievementReward') {
+    const name = T.achievements.names[ref ?? meta?.achievement ?? ''];
+    return [name, meta?.source === 'history' && T.achievements.backfill].filter(Boolean).join(' · ');
+  }
   if (!meta) return '';
   if (type === 'loginReward' && meta.cycleDay) return T.rewardDay(meta.cycleDay);
-  if (type === 'achievementReward' && meta.achievement) return T.achievements.names[meta.achievement] ?? '';
   if (type !== 'handSettlement' || meta.handIndex === undefined || meta.points === undefined) return '';
   const capped = meta.stake && amount > meta.points * meta.stake.multiplier;
   return [T.record.handOf(meta.handIndex), T.scoreDelta(meta.points), capped && T.lossCapped].filter(Boolean).join(' · ');

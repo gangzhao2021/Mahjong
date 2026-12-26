@@ -70,11 +70,16 @@ class PostgresDb implements Db {
 export async function openDb(options: { databaseUrl?: string; dataDir?: string | null }): Promise<Db> {
   // PGlite does not create missing parent directories (fresh checkouts).
   if (!options.databaseUrl && options.dataDir) mkdirSync(options.dataDir, { recursive: true });
-  const db = options.databaseUrl
-    ? new PostgresDb(new pg.Pool({ connectionString: options.databaseUrl }))
-    : new PgliteDb(options.dataDir ? new PGlite(options.dataDir) : new PGlite());
+  const db = connectDb(options);
   await migrate(db);
   return db;
+}
+
+/** Maintenance tools must not install migrations during a dry run. */
+export function connectDb(options: { databaseUrl?: string; dataDir?: string | null }): Db {
+  return options.databaseUrl
+    ? new PostgresDb(new pg.Pool({ connectionString: options.databaseUrl }))
+    : new PgliteDb(options.dataDir ? new PGlite(options.dataDir) : new PGlite());
 }
 
 async function migrate(db: Db): Promise<void> {

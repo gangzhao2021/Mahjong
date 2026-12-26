@@ -56,6 +56,8 @@ export type ChatRejection = 'blocked' | 'rateLimited' | 'suspended' | 'tooLong' 
 export type LoginMethod = 'guest' | 'apple' | 'google' | 'phone' | 'wechat';
 
 export interface RewardStatus {
+  /** Actual receipt for this game day, independent of later changes to the cycle. */
+  paidToday?: number | null;
   cycle: number[];
   /** 0-based cycle day the next claim pays. */
   dayIndex: number;
@@ -206,6 +208,8 @@ export interface GameSummary {
 
 /** One finished hand in the player's history list. */
 export interface HandHistoryEntry {
+  seatUnknown?: boolean;
+  winCount?: number;
   /** Actual wallet delta, excluding rewards. Absent if no ledger entry exists. */
   coins?: number;
   gameId: string;
@@ -222,6 +226,7 @@ export interface HandHistoryEntry {
 
 /** Everything the client needs to replay a finished hand move by move (all hands face up). */
 export interface HandReplay {
+  seatUnknown?: boolean;
   gameId: string;
   handIndex: number;
   mySeat: Seat;
@@ -274,6 +279,9 @@ export type AchievementId =
   | 'games10';
 
 export interface AchievementStatus {
+  paidAt?: number;
+  backfilled?: boolean;
+  needsReview?: boolean;
   id: AchievementId;
   reward: number;
   /** Null until earned. */

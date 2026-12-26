@@ -46,6 +46,13 @@ export function HistoryScreen({ handsPlayed, token, onClose }: { handsPlayed?: n
 
   if (replay) return <ReplayView {...replay} onClose={() => setReplay(null)} />;
 
+  const outcome = (h: HandHistoryEntry) => {
+    if (h.seatUnknown) return T.record.unknownSeat;
+    if (!h.myWin) return h.reason === 'wallExhausted' ? T.wallExhausted : T.noWin;
+    if (h.winCount && h.winCount > 1) return T.record.wins(h.winCount, h.myWin.fan);
+    return T.record.won(h.myWin.fan, h.myWin.selfDraw);
+  };
+
   const open = (h: HandHistoryEntry) => {
     setRetryHand(null);
     setOpening(h);
@@ -88,12 +95,15 @@ export function HistoryScreen({ handsPlayed, token, onClose }: { handsPlayed?: n
                 <Pressable disabled={!!opening} onPress={() => open(h)} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button">
                   <View style={styles.summary}>
                     <Text style={styles.hand}>
-                      {T.record.handOf(h.handIndex)} · {h.myWin ? T.record.won(h.myWin.fan, h.myWin.selfDraw) : h.reason === 'wallExhausted' ? T.wallExhausted : T.noWin}
+                      {T.record.handOf(h.handIndex)} · {outcome(h)}
                     </Text>
                     <Text style={styles.when}>{formatDateTime(h.endedAt)}</Text>
-                    {h.coins !== undefined && <Text style={styles.when}>{T.handCoins(h.coins)}</Text>}
+                    {!h.seatUnknown && h.coins !== undefined && <Text style={styles.when}>{T.handCoins(h.coins)}</Text>}
                   </View>
-                  <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{formatDelta(delta)}</Text>
+                  {!h.seatUnknown && <View>
+                    <Text style={[styles.delta, delta > 0 ? styles.plus : delta < 0 ? styles.minus : null]}>{formatDelta(delta)}</Text>
+                    <Text style={styles.when}>{T.record.points}</Text>
+                  </View>}
                   {opening === h ? <ActivityIndicator color={colors.highlight} /> : <ChevronRight size={18} color={colors.subtle} />}
                 </Pressable>
                 {retryHand === h && <LoadFeedback dark failed onRetry={() => open(h)} />}
@@ -250,7 +260,8 @@ function ReplayView({ replay, steps, onClose }: ReturnType<typeof prepareReplay>
         )}
         {verified === false && <Text accessibilityRole="alert" style={styles.fair}>{T.fairness.failed}</Text>}
         {verified && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
-        <ReviewBar steps={steps} seat={replay.mySeat} index={index} onJump={jump} />
+        {replay.seatUnknown ? <Text style={styles.fair}>{T.record.unknownSeat}</Text>
+          : <ReviewBar steps={steps} seat={replay.mySeat} index={index} onJump={jump} />}
         {order.map((seat) => {
           const p = state.players[seat];
           const acting = action?.seat === seat;

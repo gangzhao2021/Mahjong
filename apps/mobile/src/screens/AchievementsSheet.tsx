@@ -61,7 +61,7 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
   };
 
   const r = account.reward;
-  const today = r.claimable ? -1 : (r.dayIndex + r.cycle.length - 1) % r.cycle.length;
+  const today = r.claimable || r.paidToday === null ? -1 : (r.dayIndex + r.cycle.length - 1) % r.cycle.length;
   const claimFailed = unconfirmed === 'login' ? r.claimable : status?.achievements.some((a) => a.id === unconfirmed && !a.claimed);
   const count = status?.achievements.filter((a) => a.unlockedAt !== null).length ?? 0;
   const total = status?.achievements.length ?? 0;
@@ -88,15 +88,17 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
             {r.cycle.map((amount, i) => (
               <View key={i} style={[styles.day, (i < r.dayIndex || i <= today) && styles.dayDone, i === today && styles.dayNext]}>
                 <Text style={styles.dayLabel}>{T.rewardDay(i + 1)}</Text>
-                <Text style={styles.dayAmount}>{formatNumber(amount)}</Text>
+                <Text style={styles.dayAmount}>{formatNumber(i === today ? r.paidToday ?? amount : amount)}</Text>
                 {i === today && <Check size={15} color={colors.ink} />}
               </View>
             ))}
           </View>
           {r.claimable ? (
             <Btn label={busy === 'login' ? T.loading : T.achievements.claim(r.nextAmount)} primary disabled={!!busy} onPress={() => claim('login')} />
+          ) : r.paidToday === null ? (
+            <Text style={styles.error}>{T.achievements.check}</Text>
           ) : (
-            <Text style={styles.paid}>{T.achievements.today} +{formatNumber(r.cycle[today])} · {T.achievements.next} +{formatNumber(r.nextAmount)}</Text>
+            <Text style={styles.paid}>{T.achievements.today} +{formatNumber(r.paidToday ?? r.cycle[today])} · {T.achievements.next} +{formatNumber(r.nextAmount)}</Text>
           )}
           <Text style={styles.section}>{T.achievements.listTitle}</Text>
           {status.achievements.map((a) => {
@@ -111,11 +113,16 @@ export function AchievementsSheet({ token, account, onAccount, onClose }: { toke
                   <Text style={styles.detail}>
                     {a.unlockedAt !== null ? formatDate(a.unlockedAt) : T.achievements.locked} · 🪙 {formatNumber(a.reward)}
                   </Text>
+                  {a.paidAt !== undefined && a.unlockedAt !== null && formatDate(a.paidAt) !== formatDate(a.unlockedAt) && (
+                    <Text style={styles.detail}>{T.achievements.paidOn(formatDate(a.paidAt))}</Text>
+                  )}
                 </View>
-                {earned && a.claimed ? (
+                {a.needsReview ? (
+                  <Text style={styles.error}>{T.achievements.check}</Text>
+                ) : earned && a.claimed ? (
                   <View style={styles.heading}>
                     <Check size={15} color="#22614a" />
-                    <Text style={styles.paid}>{T.achievements.paid}</Text>
+                    <Text style={styles.paid}>{a.backfilled ? T.achievements.backfill : T.achievements.paid}</Text>
                   </View>
                 ) : earned ? (
                   <Btn label={busy === a.id ? T.loading : T.achievements.claim(a.reward)} primary disabled={!!busy} onPress={() => claim(a.id)} />
