@@ -13,8 +13,9 @@ export function useSeconds(kind: 'turn' | 'claim' | 'nextHand') {
 }
 
 /** Keep ticks below the board so only the time displays and sound cues update. */
-export function TableClock({ table, receivedAt, children }: { table: TableSnapshot; receivedAt: number; children: ReactNode }) {
-  const { timer, view, autoPlay } = table;
+export function TableClock({ table, receivedAt, online, children }: { table: TableSnapshot; receivedAt: number; online: boolean; children: ReactNode }) {
+  const { view, autoPlay } = table;
+  const timer = online ? table.timer : null;
   const remainingMs = timer?.remainingMs ?? 0;
   const clock = useMemo(() => createCountdown(remainingMs, receivedAt), [remainingMs, receivedAt]);
   const seconds = useSyncExternalStore(clock.subscribe, clock.read, clock.read);

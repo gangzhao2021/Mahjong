@@ -4,7 +4,6 @@
  */
 import type { Action, GameEvent, Seat } from '@mahjong/engine';
 import {
-  PROTOCOL_VERSION,
   type AccountSummary,
   type AiLevel,
   type BanterLevel,
@@ -19,17 +18,18 @@ import {
   type FriendRoomInfo,
   type FriendRoomRejection,
   type EarnedReward,
-  type ServerMessage,
   type StartRejection,
   type StickerId,
   type TableSnapshot,
 } from '@mahjong/protocol';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
-import { SERVER_WS } from '../config';
-import { getLocale } from '../strings';
+import { openSession, type ConnectionStatus } from './connection';
 
-export type ConnectionStatus = 'connecting' | 'online' | 'offline';
+export type { ConnectionStatus } from './connection';
+
+function tableKey(table: TableSnapshot | null) {
+  return table ? `${table.gameId}:${table.handIndex}:${table.view.version}` : null;
+}
 
 /** A chat entry plus when it arrived on this device (0 = history from a snapshot). */
 export interface LocalChatEntry extends ChatEntry {
@@ -44,6 +44,7 @@ export interface TimedEvent {
 
 export interface GameState {
   status: ConnectionStatus;
+  waiting: boolean;
   playerId: string | null;
   table: TableSnapshot | null;
   /** Local clock time when `table` arrived (for the countdown). */
@@ -83,6 +84,7 @@ export interface GameState {
 }
 
 export interface GameApi extends GameState {
+  retryConnection(): void;
   startGame(options?: GameOptions): void;
   act(action: DistributiveOmit<Action, 'seat'>): void;
   setAutoPlay(on: boolean): void;
@@ -120,43 +122,32 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
     unauthorized.current = onUnauthorized;
   }, [onUnauthorized]);
   const [state, setState] = useState<GameState>(initialState);
-  const socket = useRef<WebSocket | null>(null);
+  const session = useRef<ReturnType<typeof openSession> | null>(null);
   const tableRef = useRef<TableSnapshot | null>(null);
   const eventId = useRef(0);
 
   useEffect(() => {
     if (!token) return;
-    let disposed = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let backoff = 1000;
-
-    const connect = () => {
-      if (disposed) return;
-      setState((s) => ({ ...s, status: s.status === 'online' ? 'connecting' : s.status }));
-      const ws = new WebSocket(SERVER_WS);
-      socket.current = ws;
-
-      ws.onopen = () => {
-        if (disposed || socket.current !== ws) return;
-        backoff = 1000;
-        ws.send(JSON.stringify({ type: 'hello', token, protocol: PROTOCOL_VERSION, locale: getLocale() } satisfies ClientMessage));
-      };
-      ws.onmessage = (e) => {
-        if (disposed || socket.current !== ws) return;
-        let msg: ServerMessage;
-        try {
-          msg = JSON.parse(String(e.data)) as ServerMessage;
-        } catch {
-          return; // A malformed frame is dropped rather than crashing the table.
-        }
+    let restoring = false;
+    const connection = openSession(token, {
+      unauthorized: () => unauthorized.current(),
+      tableKey: () => tableKey(tableRef.current),
+      status: (status) => setState(s => s.status === status ? s : { ...s, status }),
+      waiting: (waiting) => setState(s => s.waiting === waiting ? s : { ...s, waiting }),
+      receive(msg) {
         switch (msg.type) {
           case 'welcome':
+            restoring = msg.inGame;
             setState((s) => ({
               ...s,
-              status: 'online',
+              events: [],
+              error: null,
+              chat: msg.inGame ? s.chat : [],
+              lastWallet: null,
+              leftReason: null,
               playerId: msg.playerId,
-              // The server sends the current waiting room after welcome, if any.
-              friendRoom: null,
+              // Older servers send the waiting room separately.
+              friendRoom: msg.friendRoom ?? null,
               table: msg.inGame ? s.table : null,
               catalog: msg.catalog,
               banterLevel: msg.banterLevel,
@@ -164,20 +155,28 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
             }));
             if (!msg.inGame) tableRef.current = null;
             break;
-          case 'table':
+          case 'table': {
+            const previous = tableRef.current;
+            const sameGame = previous?.gameId === msg.table.gameId;
+            if (!restoring && sameGame && (msg.table.handIndex < previous.handIndex ||
+                (msg.table.handIndex === previous.handIndex && msg.table.view.version < previous.view.version))) return;
+            restoring = false;
             tableRef.current = msg.table;
             const at = Date.now();
+            const events = msg.events.map((event) => ({ id: ++eventId.current, at, event }));
             setState((s) => ({
               ...s,
               table: msg.table,
               receivedAt: at,
-              events: [...s.events, ...msg.events.map((event) => ({ id: ++eventId.current, at, event }))].slice(-MAX_EVENTS),
+              events: [...(sameGame && previous.handIndex === msg.table.handIndex ? s.events : []), ...events].slice(-MAX_EVENTS),
+              friendRoom: null,
               chat: mergeChat(s.chat, msg.table.chat, msg.table.gameId !== s.table?.gameId, 0),
               reported: msg.table.gameId !== s.table?.gameId ? [] : s.reported,
               blocked: msg.table.gameId !== s.table?.gameId ? [] : s.blocked,
               commitments: firstCommitment(s.commitments, msg.table),
             }));
             break;
+          }
           case 'left':
             tableRef.current = null;
             setState((s) => ({
@@ -202,7 +201,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
             setState((s) => ({
               ...s,
               account: s.account ? { ...s.account, balance: msg.balance } : s.account,
-              lastWallet: msg.change ? { ...msg.change, gameId: tableRef.current?.gameId ?? null } : s.lastWallet,
+              lastWallet: msg.change ? { ...msg.change, gameId: s.table?.gameId ?? null } : s.lastWallet,
             }));
             break;
           case 'friendRoom':
@@ -239,39 +238,15 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
             setState((s) => ({ ...s, blocked: [...s.blocked, msg.seat] }));
             break;
           case 'error':
-            if (msg.code === 'unauthorized') {
-              disposed = true;
-              ws.close();
-              unauthorized.current();
-              return;
-            }
             setState((s) => ({ ...s, error: msg.message }));
             break;
         }
-      };
-      ws.onclose = () => {
-        if (socket.current === ws) socket.current = null;
-        if (disposed) return;
-        setState((s) => ({ ...s, status: 'offline' }));
-        retry = setTimeout(connect, backoff);
-        backoff = Math.min(backoff * 2, 8000);
-      };
-    };
-
-    connect();
-    // Coming back to the foreground: reconnect now instead of waiting out the backoff.
-    const appState = AppState.addEventListener('change', (next) => {
-      if (next !== 'active' || disposed || socket.current) return;
-      clearTimeout(retry);
-      backoff = 1000;
-      connect();
+      },
     });
+    session.current = connection;
     return () => {
-      disposed = true;
-      appState.remove();
-      clearTimeout(retry);
-      socket.current?.close();
-      socket.current = null;
+      connection.dispose();
+      session.current = null;
       // A reconnect keeps the same effect. Signing out ends the entire session.
       tableRef.current = null;
       setState(initialState());
@@ -279,19 +254,23 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
   }, [token]);
 
   const send = useCallback((m: ClientMessage) => {
-    const ws = socket.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+    session.current?.send(m);
   }, []);
+  const renderedKey = tableKey(state.table);
 
   return {
     ...state,
+    retryConnection: useCallback(() => session.current?.retry(), []),
     startGame: useCallback((options) => send({ type: 'startGame', options }), [send]),
     act: useCallback(
       (action) => {
         const table = tableRef.current;
-        if (table) send({ type: 'action', action, version: table.view.version });
+        // A delayed tap must never inherit a newer decision's version.
+        if (table && tableKey(table) === renderedKey) {
+          send({ type: 'action', action, version: table.view.version, gameId: table.gameId, handIndex: table.handIndex });
+        }
       },
-      [send],
+      [send, renderedKey],
     ),
     setAutoPlay: useCallback((on) => send({ type: 'setAutoPlay', on }), [send]),
     setFastPace: useCallback((on) => send({ type: 'setFastPace', on }), [send]),
@@ -334,6 +313,7 @@ function firstCommitment(seen: Record<string, string>, table: TableSnapshot): Re
 function initialState(): GameState {
   return {
     status: 'connecting',
+    waiting: false,
     playerId: null,
     table: null,
     receivedAt: 0,

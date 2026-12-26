@@ -48,3 +48,26 @@ it('clears stale waiting rooms on welcome and ignores late messages after logout
   expect(state).toMatchObject({ account: null, playerId: null, pendingResult: null, status: 'connecting' });
   expect(unauthorized).not.toHaveBeenCalled();
 });
+
+
+it('does not roll back the hand or carry old events across hands', () => {
+  const socket = { close: vi.fn(), onmessage: (_event: { data: string }) => {} };
+  vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
+  const receive = (message: unknown) => socket.onmessage({ data: JSON.stringify(message) });
+  useGame('test-session', vi.fn());
+  receive({ type: 'welcome', inGame: true });
+  expect(state.status).toBe('syncing');
+  const table = (handIndex: number, version: number) => receive({
+    type: 'table', events: [{ type: 'draw' }],
+    table: { gameId: 'test', handIndex, view: { version }, chat: [], deal: {} },
+  });
+  table(1, 4);
+  table(1, 2);
+  expect(state.status).toBe('online');
+  expect(state.table?.view.version).toBe(4);
+  table(2, 0);
+  table(1, 5);
+  expect(state.table?.handIndex).toBe(2);
+  expect(state.events).toHaveLength(1);
+  cleanup();
+});

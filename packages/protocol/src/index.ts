@@ -330,6 +330,8 @@ export interface TableSnapshot {
   timer: TimerInfo | null;
   /** 托管: the server is playing for the human. */
   autoPlay: boolean;
+  /** The server accepted this seat’s next-hand request. */
+  readyForNextHand?: boolean;
   /** "Skip to results" is active for the rest of this hand. */
   fastForward: boolean;
   /** Quick pace is on: AI players barely pause. */
@@ -356,9 +358,11 @@ export interface GameOptions {
 export type ClientMessage =
   /** `locale` is the UI language; AI players talk in it (the China build is always Chinese). */
   | { type: 'hello'; token: string; protocol: number; locale?: 'zh' | 'en' }
+  /** Only sent to servers advertising probes. A resume requests a fresh seat view. */
+  | { type: 'probe'; id: number; refresh?: boolean }
   | { type: 'startGame'; options?: GameOptions }
   /** `version` is the view version the action was chosen from; stale actions are ignored. */
-  | { type: 'action'; action: DistributiveOmit<Action, 'seat'>; version: number }
+  | { type: 'action'; gameId?: string; handIndex?: number; action: DistributiveOmit<Action, 'seat'>; version: number }
   | { type: 'setAutoPlay'; on: boolean }
   /** Friend rooms: open a waiting room, join one by number, leave it, or (host) start the game. */
   /** `aiLevel`: every AI that fills an empty seat plays at this strength (absent = the usual mix). */
@@ -383,7 +387,8 @@ export type ClientMessage =
   | { type: 'blockPlayer'; seat: Seat };
 
 export type ServerMessage =
-  | { type: 'welcome'; playerId: string; inGame: boolean; banterLevel: BanterLevel; catalog: ChatCatalog; account: AccountSummary }
+  | { type: 'probeAck'; id: number; attached: boolean }
+  | { type: 'welcome'; probes?: boolean; friendRoom?: FriendRoomInfo; playerId: string; inGame: boolean; banterLevel: BanterLevel; catalog: ChatCatalog; account: AccountSummary }
   | { type: 'table'; table: TableSnapshot; events: GameEvent[] }
   | { type: 'left'; reason?: 'user' | 'minorTimeLimit' | 'guestTrialOver' }
   /** `gameTotal`: the player's net coins over the current game so far. */
