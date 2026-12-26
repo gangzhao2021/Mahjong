@@ -32,7 +32,8 @@ const MOVE_DELAY_MS = 650;
 export interface TutorialState {
   game: GameApi & { table: TableSnapshot };
   stepIndex: number;
-  /** Shown after a wrong move. */
+  showHint(): void;
+  /** Shown on request or after a wrong move. */
   hint: string | null;
   /** Opponents are moving. */
   busy: boolean;
@@ -109,12 +110,16 @@ export function useTutorial(lesson: Lesson, onExit: () => void): TutorialState {
 
   const done = stepIndex >= lesson.steps.length;
 
+  const showHint = useCallback(() => {
+    if (!busy && step?.hint) setHint(tr(step.hint));
+  }, [busy, step]);
+
   const act = useCallback(
     (intent: Intent) => {
       if (busy || !step?.expect) return;
       const t = tryPlayerMove(handRef.current, step, intent);
       if (!t) {
-        setHint(step.hint ? tr(step.hint) : null);
+        showHint();
         return;
       }
       setHint(null);
@@ -125,7 +130,7 @@ export function useTutorial(lesson: Lesson, onExit: () => void): TutorialState {
       if (step.thenAutoPlay) runOpponents(t.state, advance);
       else advance();
     },
-    [busy, step, pushEvents, runOpponents, setHand],
+    [busy, step, pushEvents, runOpponents, setHand, showHint],
   );
 
   const next = useCallback(() => {
@@ -204,5 +209,5 @@ export function useTutorial(lesson: Lesson, onExit: () => void): TutorialState {
     dismissGameSummary: noop,
   };
 
-  return { game, stepIndex, hint, busy, done, next };
+  return { game, stepIndex, hint, showHint, busy, done, next };
 }

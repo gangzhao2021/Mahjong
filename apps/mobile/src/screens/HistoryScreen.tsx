@@ -1,16 +1,18 @@
 /** Stats, recent hands, and a move-by-move replay of any of them with every hand face up. */
 import { colors, typography, screenInsets, pressed as pressFeedback } from '../theme';
-import { apply, createHand, rankOf, suitOf, verifyDeal, type Action, type HandState, type Seat, type Tile as TileKind } from '@mahjong/engine';
-import type { CharacterRelation, HandHistoryEntry, HandReplay, PlayerStats } from '@mahjong/protocol';
+import { rankOf, suitOf, verifyDeal, type Action, type Seat, type Tile as TileKind } from '@mahjong/engine';
+import type { CharacterRelation, HandHistoryEntry, PlayerStats } from '@mahjong/protocol';
 import { ChevronLeft, ChevronRight, History, Pause, Play, SkipBack, SkipForward, Users } from 'lucide-react-native';
 import { LoadFeedback } from '../components/LoadFeedback';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useViewport } from '../components/useViewport';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Btn } from '../components/ActionBar';
 import { Felt } from '../components/Felt';
 import { Melds } from '../components/TableParts';
 import { Tile } from '../components/Tile';
+import { useBackPress } from '../components/useBackPress';
+import { prepareReplay } from '../game/replay';
 import { scheduleReview, type ReviewNote } from '../game/review';
 import { api } from '../net/api';
 import { formatDelta, formatNumber, formatDateTime, getLocale, SUIT_NAMES, T } from '../strings';
@@ -24,7 +26,7 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
   const [opening, setOpening] = useState<HandHistoryEntry | null>(null);
   const [retryHand, setRetryHand] = useState<HandHistoryEntry | null>(null);
   const [failed, setFailed] = useState(false);
-  const [replay, setReplay] = useState<HandReplay | null>(null);
+  const [replay, setReplay] = useState<ReturnType<typeof prepareReplay> | null>(null);
   const [relations, setRelations] = useState<CharacterRelation[]>([]);
 
   useEffect(() => {
@@ -42,12 +44,15 @@ export function HistoryScreen({ token, onClose }: { token: string; onClose(): vo
     };
   }, [token, attempt]);
 
-  if (replay) return <ReplayView replay={replay} onClose={() => setReplay(null)} />;
+  if (replay) return <ReplayView {...replay} onClose={() => setReplay(null)} />;
 
   const open = (h: HandHistoryEntry) => {
     setRetryHand(null);
     setOpening(h);
-    api.replay(token, h.gameId, h.handIndex).then(setReplay, () => setRetryHand(h)).finally(() => setOpening(null));
+    api.replay(token, h.gameId, h.handIndex)
+      .then(data => setReplay(prepareReplay(h, data)))
+      .catch(() => setRetryHand(h))
+      .finally(() => setOpening(null));
   };
 
   return (
@@ -174,18 +179,11 @@ function describe(a: Action, name: (s: Seat) => string): string {
 }
 
 /** Steps through the logged actions on a local copy of the hand; passes are skipped as steps of their own. */
-function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }) {
-  // Every state from the deal to the end, keeping only steps a viewer would notice.
-  const steps = useMemo(() => {
-    let state = createHand({ ruleSet: replay.ruleSet, baseScore: replay.baseScore, seed: replay.seed, dealer: replay.dealer });
-    const out: { state: HandState; action: Action | null }[] = [{ state, action: null }];
-    for (const action of replay.actions) {
-      state = apply(state, action).state;
-      if (action.type === 'pass') out[out.length - 1] = { ...out[out.length - 1], state };
-      else out.push({ state, action });
-    }
-    return out;
-  }, [replay]);
+function ReplayView({ replay, steps, onClose }: ReturnType<typeof prepareReplay> & { onClose(): void }) {
+  useBackPress(() => {
+    onClose();
+    return true;
+  });
   const verified = useMemo(() => replay.commitment && replay.salt && verifyDeal(replay.commitment, replay.seed, replay.salt), [replay]);
   const { width, height, large } = useViewport();
   const narrow = large || width < 580;
@@ -193,7 +191,9 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const last = steps.length - 1;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const jump = (step: number) => {
+    clearTimeout(timer.current);
     setPlaying(false);
     setIndex(step);
   };
@@ -202,12 +202,13 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
 
   useEffect(() => {
     if (!running) return;
-    const timer = setTimeout(() => setIndex((i) => Math.min(last, i + 1)), 700);
-    return () => clearTimeout(timer);
+    timer.current = setTimeout(() => setIndex(index + 1), 700);
+    return () => clearTimeout(timer.current);
   }, [running, index, last]);
 
   const { state, action } = steps[index];
-  const name = (s: Seat) => replay.seats[s]?.name ?? '';
+  const result = state.result;
+  const name = (s: Seat) => replay.seats.find(player => player.seat === s)?.name ?? '';
   // My seat first, then around the table in turn order.
   const order = [0, 1, 2, 3].map((k) => ((replay.mySeat + k) % 4) as Seat).filter((seat) => replay.ruleSet.seats.includes(seat));
 
@@ -225,8 +226,11 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
           icon={running ? Pause : Play} iconOnly disabled={last === 0} label={running ? T.replay.pause : T.replay.play}
           primary
           onPress={() => {
-            if (!running && index >= last) setIndex(0);
-            setPlaying(!running);
+            if (running) jump(index);
+            else {
+              if (index >= last) setIndex(0);
+              setPlaying(true);
+            }
           }}
         />
         <Btn icon={ChevronRight} iconOnly label={T.nextStep} disabled={index === last} onPress={() => jump(index + 1)} />
@@ -234,6 +238,15 @@ function ReplayView({ replay, onClose }: { replay: HandReplay; onClose(): void }
       </View>
       <ScrollView contentContainerStyle={styles.seats}>
         <Text accessibilityLiveRegion="polite" style={styles.moveText}>{action ? describe(action, name) : T.replay.start}</Text>
+        {result && (
+          <View style={styles.replayScores}>
+            <Text style={styles.moveText}>{T.handResult}</Text>
+            {order.map(seat => (
+              <Text key={seat} style={styles.moveText}>{name(seat)} {formatDelta(result.deltas[seat])}</Text>
+            ))}
+          </View>
+        )}
+        {verified === false && <Text accessibilityRole="alert" style={styles.fair}>{T.fairness.failed}</Text>}
         {verified && <Text style={styles.fair}>{T.fairness.replay(replay.seed)}</Text>}
         <ReviewBar steps={steps} seat={replay.mySeat} index={index} onJump={jump} />
         {order.map((seat) => {
@@ -291,7 +304,7 @@ function ReviewBar({ steps, seat, index, onJump }: {
       ) : (
         <View style={styles.reviewChips}>
           {notes.map((n) => (
-            <Pressable key={n.step} onPress={() => onJump(n.step)} style={[styles.reviewChip, n.step === index && styles.reviewChipOn]} accessibilityRole="button">
+            <Pressable key={n.step} onPress={() => onJump(n.step)} style={[styles.reviewChip, n.step === index && styles.reviewChipOn]} accessibilityRole="button" accessibilityState={{ selected: n.step === index }}>
               <Text style={[styles.reviewChipText, n.step === index && styles.reviewChipTextOn]}>{T.review.chip(n.step, tileName(n.played), tileName(n.better))}</Text>
             </Pressable>
           ))}
@@ -339,6 +352,7 @@ const styles = StyleSheet.create({
   controls: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   stepText: { color: colors.subtle, fontVariant: ['tabular-nums'], textAlign: 'right' },
   fair: { color: '#a5d6a7', fontSize: 12, alignSelf: 'center' },
+  replayScores: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12, rowGap: 4 },
   moveText: { color: colors.highlight, fontSize: 16, fontWeight: '800', alignSelf: 'center' },
   seats: { gap: 8, paddingBottom: 20 },
   review: { backgroundColor: 'rgba(0,0,0,0.25)', borderRadius: 12, padding: 8, gap: 6 },

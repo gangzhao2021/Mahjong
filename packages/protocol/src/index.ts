@@ -398,7 +398,7 @@ export type ServerMessage =
   | { type: 'friendRoomRejected'; reason: FriendRoomRejection; detail?: string }
   /** Rewards paid automatically (achievements after a hand, the login reward on the first visit of the day). */
   | { type: 'rewards'; items: EarnedReward[]; balance: number }
-  | { type: 'wallet'; balance: number; change: { amount: number; requested: number; handIndex: number; gameTotal: number } | null }
+  | { type: 'wallet'; balance: number; change: { gameId?: string; amount: number; requested: number; handIndex: number; gameTotal: number } | null }
   | { type: 'startRejected'; reason: StartRejection; detail?: string }
   | { type: 'pendingResult'; summary: GameSummary }
   | { type: 'gameSummary'; summary: GameSummary }

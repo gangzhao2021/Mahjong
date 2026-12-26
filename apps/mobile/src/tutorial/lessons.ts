@@ -188,20 +188,20 @@ export const LESSONS: Lesson[] = [
       },
       {
         text: {
-          zh: '碰完不用摸牌，直接打一张。把用不上的 1条 打出去。',
+          zh: '碰完不用摸牌，直接打一张。打出幺鸡（一条）。',
           en: "After a pong you don't draw — just discard. Get rid of the useless 1 Bamboo.",
         },
         expect: isDiscardOf('1s'),
-        hint: { zh: '打 1条。', en: 'Discard the 1 Bamboo.' },
+        hint: { zh: '打出幺鸡（一条）。', en: 'Discard the 1 Bamboo.' },
         thenAutoPlay: true,
       },
       {
         text: {
-          zh: '你摸到了第 4 张 9万！手里有 4 张一样的可以「暗杠」：点「杠 9万」。暗杠时其他每家付你 2 倍底分，这叫「下雨」。',
-          en: 'You drew the 4th 9 Characters! Four of a kind in your hand is a concealed kong: tap "Kong 9 Crak". Every other player pays you 2× the base score — that\'s "rain".',
+          zh: '你摸到了第 4 张 9万！手里有 4 张一样的可以「暗杠」：点「杠 九万」。暗杠时其他每家付你 2 倍底分，这叫「下雨」。',
+          en: 'You drew the 4th 9 Characters! Four of a kind in your hand is a concealed kong: tap "Kong 9 Characters". Every other player pays you 2× the base score — that\'s "rain".',
         },
         expect: (a) => a.type === 'selfKong' && a.tile === tile('9m'),
-        hint: { zh: '点「杠 9万」。', en: 'Tap "Kong 9 Crak".' },
+        hint: { zh: '点「杠 九万」。', en: 'Tap "Kong 9 Characters".' },
       },
       {
         text: {

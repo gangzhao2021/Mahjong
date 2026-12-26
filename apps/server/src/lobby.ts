@@ -742,7 +742,7 @@ export class Lobby {
         stake: plan.stake,
       });
       const gameTotal = change.duplicate ? room.coinTotal : room.addCoinChange(change.applied);
-      room.human.send({ type: 'wallet', balance: change.balance, change: { amount: change.applied, requested: change.requested, handIndex, gameTotal } });
+      room.human.send({ type: 'wallet', balance: change.balance, change: { gameId: room.id, amount: change.applied, requested: change.requested, handIndex, gameTotal } });
     }
     if (room.gameOver) await this.finishGame(playerId, room.summary(), room);
   }

@@ -114,7 +114,6 @@ it('locks duplicate moves through same-version updates, releases on rejection an
   ws.receive({ type: 'table' });
   session.send(action);
   expect(ws.sent).toEqual([action]);
-  vi.advanceTimersByTime(650);
   expect(hooks.waiting).toHaveBeenLastCalledWith(true);
   ws.receive({ type: 'error', code: 'illegalAction' });
   expect(hooks.waiting).toHaveBeenLastCalledWith(false);
@@ -170,4 +169,24 @@ it('keeps next hand locked until the server confirms readiness or advances', () 
   ws.receive({ type: 'table', table: { readyForNextHand: true } });
   session.send({ type: 'leaveGame' });
   expect(ws.sent).toEqual([{ type: 'nextHand' }, { type: 'leaveGame' }]);
+});
+
+it('locks auto-play and fast-forward until a matching snapshot even at the same version', () => {
+  const ws = sockets[0];
+  ws.receive(welcome);
+  ws.receive({ type: 'table' });
+  const auto = { type: 'setAutoPlay', on: true } as const;
+  session.send(auto);
+  expect(hooks.waiting).toHaveBeenLastCalledWith(true);
+  ws.receive({ type: 'table', table: { autoPlay: false } });
+  session.send(action);
+  session.send(auto);
+  expect(ws.sent).toEqual([auto]);
+  ws.receive({ type: 'table', table: { autoPlay: true } });
+  expect(hooks.waiting).toHaveBeenLastCalledWith(false);
+  session.send({ type: 'skipToResults' });
+  session.send({ type: 'skipToResults' });
+  expect(ws.sent).toHaveLength(2);
+  ws.receive({ type: 'table', table: { fastForward: true } });
+  expect(hooks.waiting).toHaveBeenLastCalledWith(false);
 });

@@ -71,5 +71,10 @@ it('does not roll back the hand or carry old events across hands', () => {
   table(1, 5);
   expect(state.table?.handIndex).toBe(2);
   expect(state.events).toHaveLength(1);
+  const change = { amount: 20, requested: 20, handIndex: 2, gameTotal: 40 };
+  receive({ type: 'wallet', change });
+  expect(state.lastWallet).toMatchObject({ gameId: 'test', amount: 20 });
+  receive({ type: 'wallet', change: { ...change, gameId: 'previous', amount: 100 } });
+  expect(state.lastWallet).toMatchObject({ gameId: 'test', amount: 20 });
   cleanup();
 });

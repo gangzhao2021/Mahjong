@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { formatDelta, formatNumber, PATTERN_NAMES, PAYMENT_NAMES, T } from '../strings';
 import { scoreRows } from '../game/scoreRows';
-import { Btn } from './ActionBar';
+import { Btn, useArmed } from './ActionBar';
 import { useOverlayEdges } from './Felt';
 import { PopIn } from './PopIn';
 import { Melds } from './TableParts';
@@ -16,6 +16,7 @@ import { Tile } from './Tile';
 
 interface Props {
   hidden?: boolean;
+  locked: boolean;
   chatButton: ReactNode;
   table: TableSnapshot;
   result: HandResult;
@@ -31,19 +32,19 @@ interface Props {
   onHome(): void;
 }
 
-function NextHandButton({ friend, ready, onNextHand }: { friend: boolean; ready: boolean; onNextHand(): void }) {
+function NextHandButton({ friend, ready, locked, onNextHand }: { locked: boolean; friend: boolean; ready: boolean; onNextHand(): void }) {
   const countdown = useSeconds('nextHand');
   return (
     <Btn
       label={ready && friend ? T.friend.readyWaiting : countdown !== null ? `${T.nextHand} (${countdown})` : T.nextHand}
-      disabled={ready && friend}
+      disabled={locked || (ready && friend)}
       primary={!ready}
       onPress={onNextHand}
     />
   );
 }
 
-export function ResultPanel({ hidden, chatButton, table, result, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
+export function ResultPanel({ locked, hidden, chatButton, table, result, handCoins, gameCoins, rank, committedAt, onNextHand, onNewGame, onHome }: Props) {
   // Winning hands as large as the panel allows: up to 18 tiles (four kongs) on a line or two.
   const { width, height, fontScale } = useWindowDimensions();
   const compact = height < 430;
@@ -78,16 +79,18 @@ export function ResultPanel({ hidden, chatButton, table, result, handCoins, game
       {chatButton}
     </View>
   );
+  const armed = useArmed('result');
+  const disabled = locked || !armed;
   const actions = (
     <View style={styles.buttons}>
       {table.gameOver ? (
         <>
-          <Btn label={T.backHome} primary={table.stake.kind === 'friend'} onPress={onHome} />
+          <Btn label={T.backHome} disabled={disabled} primary={table.stake.kind === 'friend'} onPress={onHome} />
           {/* A friend room closes when its game starts, so "again" would start a solo game: friends regroup from the lobby */}
-          {table.stake.kind !== 'friend' && <Btn label={T.newGame} primary onPress={onNewGame} />}
+          {table.stake.kind !== 'friend' && <Btn label={T.newGame} disabled={disabled} primary onPress={onNewGame} />}
         </>
       ) : (
-        <NextHandButton ready={!!table.readyForNextHand} friend={table.stake.kind === 'friend'} onNextHand={onNextHand} />
+        <NextHandButton locked={disabled} ready={!!table.readyForNextHand} friend={table.stake.kind === 'friend'} onNextHand={onNextHand} />
       )}
     </View>
   );

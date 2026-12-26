@@ -49,7 +49,7 @@ interface Spotlight {
   tile: TileKind;
 }
 
-export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: ReactNode; interactive: boolean }; game: GameApi & { table: TableSnapshot }; onNewGame(): void }) {
+export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: ReactNode; interactive: boolean; showHint(): void }; game: GameApi & { table: TableSnapshot }; onNewGame(): void }) {
   const { table, receivedAt } = game;
   const view = table.view;
   const me = view.players[view.seat];
@@ -116,11 +116,15 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
     portrait ? 0 : MY_SEAT_WIDTH, portrait ? 0 : meldTiles, portrait ? 0 : me.melds.length);
 
   // Selections only make sense for the hand they were made on.
-  const handKey = `${table.handIndex}:${view.phase}:${(me.hand ?? []).join(',')}`;
+  const decision = `${table.gameId}:${table.handIndex}:${view.version}`;
+  const locked = game.waiting || game.status !== 'online';
+  // Other seats may submit swaps while I am editing mine. Discards belong to one turn only.
+  const handKey = view.phase === 'swap' ? `${table.handIndex}:swap:${(me.hand ?? []).join(',')}` : decision;
   // Swap three starts with the expert's pick already selected; the player can confirm or change it.
   const suggestion = useMemo(() => view.phase === 'swap' ? swapSuggestion(view, me.hand ?? [], drawn, me.voidSuit) : null,
     [view, me.hand, drawn, me.voidSuit]);
-  const selected = selection.handKey === handKey ? selection.tiles : suggestion ?? [];
+  const useLocalPick = selection.handKey === handKey && !(view.phase === 'swap' && view.swapSelection);
+  const selected = table.autoPlay ? [] : useLocalPick ? selection.tiles : suggestion ?? [];
 
   const [hovered, setHovered] = useState<HandTile | null>(null);
   const [trackerOpen, setTrackerOpen] = useState(false);
@@ -139,24 +143,24 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   }, [game.status, friendTable, table.fastPace, settings.fastPace, setFastPace]);
   // Shortcut moves, at most one per view version, after a short beat so the player sees what happened.
   const autoActed = useRef<string | null>(null);
-  const decision = `${table.gameId}:${table.handIndex}:${view.version}`;
   const inTutorial = !!lesson;
   const explaining = lesson && !lesson.interactive;
   const chatButton = inTutorial ? null : (
-    <Btn icon={MessageCircle} label={`${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
+    <Btn icon={MessageCircle} iconOnly={!portrait && width < 640 && !unreadChat} label={`${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
   );
   const shortcut = useMemo(() => (inTutorial || table.autoPlay || me.won ? null : autoMove(view, auto)), [inTutorial, table.autoPlay, me.won, view, auto]);
   const act = game.act;
   useEffect(() => {
-    if (game.status !== 'online' || !shortcut || autoActed.current === decision) return;
+    if (locked || !shortcut || autoActed.current === decision) return;
     const timer = setTimeout(() => {
+      if (autoActed.current === decision) return;
       autoActed.current = decision;
       act(shortcut);
     }, 500);
     return () => clearTimeout(timer);
-  }, [shortcut, decision, act, game.status]);
+  }, [shortcut, decision, act, locked]);
   // The AI's recommendation for the claim in front of me, kept only for that view.
-  const [claimHint, setClaimHint] = useState<{ version: number; action: DistributiveOmit<Action, 'seat'> } | null>(null);
+  const [claimHint, setClaimHint] = useState<{ decision: string; action: DistributiveOmit<Action, 'seat'> } | null>(null);
   const myDiscard = stage.kind === 'turn' && stage.seat === view.seat && !!view.legal.discard;
   // A tile can leave the hand while the pointer is still "on" it (no leave event when it unmounts).
   const hoveredTile = hovered && (me.hand ?? []).includes(hovered.tile) ? hovered.tile : null;
@@ -173,7 +177,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
     const action = chooseAction(view, 'expert', () => 0.5);
     if (action) {
       const { seat: _seat, ...intent } = action;
-      setClaimHint({ version: view.version, action: intent as DistributiveOmit<Action, 'seat'> });
+      setClaimHint({ decision, action: intent as DistributiveOmit<Action, 'seat'> });
     }
   };
 
@@ -189,15 +193,19 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
     });
   }, [handKey, suggestion, view.phase]);
   const manualAction = useCallback((action: Parameters<GameApi['act']>[0]) => {
+    if (locked) return;
+    autoActed.current = decision;
     pulse('confirm');
     act(action);
-  }, [act]);
+  }, [act, decision, locked]);
   const onDiscard = useCallback((tile: TileKind) => manualAction({ type: 'discard', tile }), [manualAction]);
   // Tiles whose discard makes the hand ready, marked 听 in the hand (setting; not while auto-playing).
   const readyAfter = useMemo(() => (settings.markReady && !table.autoPlay ? readyDiscards(view) : []), [view, settings.markReady, table.autoPlay]);
   // Lessons explain each step themselves, so the one-time tips stay out of the tutorial.
   const tip = useTipPending(table.autoPlay || inTutorial ? null : tipFor(view));
   const tipId = tip ? tipFor(view) : null;
+  const inlineClaims = !portrait && height < 430;
+  const fan = tipId === 'claim' || (tipId === 'win' && stage.kind !== 'turn') ? claimFanSize(handTile) : null;
   // Once a hand has ended its scores are already part of the game totals.
   const scoreOf = (seat: Seat) => table.totals[seat] + (view.phase === 'ended' ? 0 : view.scores[seat]);
   // Settlement arrives after the table snapshot; prefer the newer wallet total for this game.
@@ -264,7 +272,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       // Melds go under the backs so the top row never pushes the hand info off screen.
       return (
         <View style={[styles.opponent, styles.row, styles.shrink]}>
-          <View onLayout={(e) => setTopCardRoom(Math.ceil(e.nativeEvent.layout.width) + TOP_CARD_GAP)}>{card}</View>
+          <View style={{ maxWidth: '100%' }} onLayout={(e) => setTopCardRoom(Math.ceil(e.nativeEvent.layout.width) + TOP_CARD_GAP)}>{card}</View>
           <View style={[styles.opponent, styles.shrink]}>
             {backs}
             <Melds melds={p.melds} tileWidth={Math.round(smallTile * 0.85)} />
@@ -293,7 +301,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   const closeMore = () => setMoreOpen(false);
   // Back closes what is open on top of the table, then asks before leaving the game.
   useBackPress(() => {
-    if (game.status !== 'online') return true;
+    if (locked) return true;
     if (confirmLeave) setConfirmLeave(false);
     else if (moreOpen) setMoreOpen(false);
     else if (autoOpen) setAutoOpen(false);
@@ -340,7 +348,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   return (
     <TableClock table={table} receivedAt={receivedAt} online={game.status === 'online'}>
       <Felt>
-      <View accessibilityElementsHidden={hideTable} importantForAccessibility={hideTable ? 'no-hide-descendants' : 'auto'}
+      <View aria-hidden={hideTable} pointerEvents={hideTable ? 'none' : 'auto'} accessibilityElementsHidden={hideTable} importantForAccessibility={hideTable ? 'no-hide-descendants' : 'auto'}
         style={[styles.stage, { width, height, transform: [{ scale }] }]}>
       {lesson?.coach}
       {/* Lessons have their own header, with no live-game controls. */}
@@ -349,7 +357,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           {!lesson && (
             <View style={styles.menu}>
               {!compactMenu && leaveButton()}
-              <Btn label={T.autoPlay} selected={table.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
+              <Btn label={T.autoPlay} disabled={locked} selected={table.autoPlay} primary={table.autoPlay} onPress={() => game.setAutoPlay(!table.autoPlay)} />
               {view.phase !== 'ended' && chatButton}
               {compactMenu ? <Btn icon={Ellipsis} iconOnly label={T.moreActions} expanded={moreOpen} primary={moreOpen} onPress={() => setMoreOpen(!moreOpen)} /> : menuExtras()}
             </View>
@@ -374,6 +382,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
         </View>
       )}
 
+      {!inTutorial && table.seats.some((s) => !s.isHuman) && <AiNotice />}
       {/* Portrait: left, opposite and right player along the top, each in its own corner */}
       {portrait && (
         <View style={styles.topSeatsPortrait}>
@@ -436,29 +445,31 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
               <InsightPanel view={view} focus={focusTile} tileWidth={Math.max(17, Math.round(handTile * 0.55))} />
             </View>
             <View style={styles.actions}>
-              {/* While the claim fan is up, the tip sits to its left instead of under it */}
-              {tipId && <CoachTip key={tipId} id={tipId} offset={tipId === 'claim' || (tipId === 'win' && stage.kind !== 'turn') ? claimFanSize(handTile).width + 8 : 0} />}
+              {tipId && <CoachTip key={tipId} id={tipId} river={view.ruleSet.xueliu}
+                right={fan && !portrait && !inlineClaims ? fan.width + 8 : 0} bottom={fan && portrait ? fan.height + 8 : 0} />}
               {!table.autoPlay && <TimeoutWarning />}
               {!table.autoPlay && (
                 <ActionBar
+                  locked={locked}
+                  inlineClaims={inlineClaims}
                   view={view}
                   selectedTiles={selected.map((s) => s.tile)}
                   tileWidth={handTile}
                   onAct={manualAction}
-                  onHint={onHint}
-                  claimHint={claimHint?.version === view.version ? claimHint.action : null}
+                  onHint={lesson?.showHint ?? onHint}
+                  claimHint={claimHint?.decision === decision ? claimHint.action : null}
                   nameOf={(seat) => table.seats[seat].name}
                 />
               )}
               {/* Takes the action buttons' place while auto-playing, beside the waits rather than over them. Once I've won at 血战 the hand goes on without me, so 托管 no longer matters (and the skip button takes that spot) */}
               {table.autoPlay && !(iWon && !view.ruleSet.xueliu) && (
-                <Pressable style={styles.banner} onPress={() => game.setAutoPlay(false)}>
+                <Pressable accessibilityRole="button" disabled={locked} style={styles.banner} onPress={() => game.setAutoPlay(false)}>
                   <Text style={styles.bannerText}>{T.autoPlayOn}</Text>
                 </Pressable>
               )}
               {/* After my win (血战) the others play on; this bar is free, so the shortcut to the results sits here, off the ponds */}
               {iWon && view.phase === 'play' && !table.fastForward && !friendTable && !view.ruleSet.xueliu && (
-                <Btn label={T.skipToResults} primary onPress={game.skipToResults} />
+                <Btn label={T.skipToResults} disabled={locked} primary onPress={game.skipToResults} />
               )}
             </View>
           </View>
@@ -486,6 +497,9 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
             voidSuit={me.voidSuit}
             tileWidth={handTile}
             // 血流成河 winners still play (their locked hand throws what it draws unless it wins again).
+            handKey={handKey}
+            locked={locked || table.autoPlay || !!explaining}
+            swapSuits={view.legal.swapSuits}
             discardable={table.autoPlay || (iWon && !view.ruleSet.xueliu) ? null : (view.legal.discard ?? null)}
             selected={selected.map((s) => s.key)}
             onSelect={onSelect}
@@ -501,7 +515,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
         </View>
       </View>
 
-      {!inTutorial && table.seats.some((s) => !s.isHuman) && <AiNotice />}
 
       {callouts.map((c) => (
         <PopIn key={c.id} pointerEvents="none" from={0.86} style={[styles.callout, c.win && styles.calloutWin, CALLOUT_POSITION[c.side]]}>
@@ -512,7 +525,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       </View>
 
       {view.phase === 'ended' && view.result && (
-        <ResultPanel hidden={overlay}
+        <ResultPanel key={table.handIndex} hidden={overlay} locked={locked}
           chatButton={chatButton}
           table={table}
           result={view.result}
@@ -520,7 +533,8 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
           rank={table.gameOver && game.lastRank?.gameId === table.gameId ? game.lastRank : null}
           committedAt={game.commitments[`${table.gameId}:${table.handIndex}`] ?? null}
           handCoins={
-            game.lastWallet && game.lastWallet.gameId === table.gameId && game.lastWallet.handIndex === table.handIndex ? game.lastWallet.amount : null
+            game.lastWallet && game.lastWallet.gameId === table.gameId && game.lastWallet.handIndex === table.handIndex
+              ? game.lastWallet.amount : view.result.deltas[view.seat] === 0 ? 0 : null
           }
           onNextHand={game.nextHand}
           onNewGame={onNewGame}
@@ -636,11 +650,11 @@ function tipFor(view: HandView): TipId | null {
 }
 
 /** A first-time coaching card above the hand; counts as seen once dismissed or once its moment has passed. */
-function CoachTip({ id, offset }: { id: TipId; offset: number }) {
+function CoachTip({ id, river, right, bottom }: { id: TipId; river: boolean; right: number; bottom: number }) {
   useEffect(() => () => markTipSeen(id), [id]);
   return (
-    <PopIn style={[styles.tip, { marginRight: offset }]}>
-      <Text style={styles.tipText}>💡 {T.tips[id]}</Text>
+    <PopIn style={[styles.tip, { marginRight: right, marginBottom: bottom }]}>
+      <Text style={styles.tipText}>💡 {T.tips[id === 'win' && river ? 'riverWin' : id]}</Text>
       <Btn label={T.tips.gotIt} onPress={() => markTipSeen(id)} />
     </PopIn>
   );
@@ -861,17 +875,16 @@ const styles = StyleSheet.create({
   },
   spotlightText: { color: colors.highlight, fontSize: 12, fontWeight: '800' },
   aiNotice: {
-    position: 'absolute',
-    top: 56,
+    marginVertical: 2,
     alignSelf: 'center',
     maxWidth: 520,
-    marginHorizontal: 16,
+    marginHorizontal: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: 'rgba(0,0,0,0.82)',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 12,
   },
   aiNoticeText: { color: '#fff', fontSize: 13, flexShrink: 1 },
@@ -890,8 +903,8 @@ const styles = StyleSheet.create({
 
 /** The tiles an expert would swap away, as hand items (empty outside the swap decision). */
 function swapSuggestion(view: HandView, hand: TileKind[], drawn: TileKind | null, voidSuit: Suit | null): HandTile[] {
-  if (view.phase !== 'swap' || !view.legal.swapSuits?.length) return [];
-  const pick = chooseSwap(view, 'expert', () => 0.5);
+  if (!view.swapSelection && !view.legal.swapSuits?.length) return [];
+  const pick = view.swapSelection ? [...view.swapSelection] : chooseSwap(view, 'expert', () => 0.5);
   const arranged = arrangeHand(hand, drawn, voidSuit);
   const items = arranged.drawn ? [...arranged.main, arranged.drawn] : arranged.main;
   return items.filter((item) => {
