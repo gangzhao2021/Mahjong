@@ -12,7 +12,7 @@ const mobile = {
   EXPO_PUBLIC_WECHAT_APP_ID: 'wx0123456789abcdef', EXPO_PUBLIC_WECHAT_UNIVERSAL_LINK: 'https://cn.test/wx/',
 };
 const server = {
-  SESSION_SECRET: 'session', ID_HASH_SECRET: 'hash', APPLE_TEAM_ID: 'team', APPLE_KEY_ID: 'key',
+  SESSION_SECRET: 's'.repeat(32), ID_HASH_SECRET: 'h'.repeat(32), APPLE_TEAM_ID: 'team', APPLE_KEY_ID: 'key',
   APPLE_PRIVATE_KEY: 'private', APPLE_CLIENT_IDS: mobile.APP_ID, GOOGLE_CLIENT_IDS: mobile.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
 };
 const chinaServer = {
@@ -67,6 +67,11 @@ it('rejects wrong audiences, wrong callbacks, incomplete SMS and shared app IDs 
     expect(report).toContain(key);
   }
   expect(report).not.toMatch(/wrong|private|secret/);
+});
+
+it('catches unusable server secrets before session or phone recovery tests', () => {
+  const { errors } = checkAuth(mobile, { ...server, SESSION_SECRET: 'short', ID_HASH_SECRET: '' });
+  expect(errors).toEqual(['SESSION_SECRET must be at least 32 characters', 'ID_HASH_SECRET must be at least 32 characters']);
 });
 
 it('blocks placeholder endpoints on EAS release builds but allows unconfigured local development', () => {

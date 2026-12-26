@@ -9,7 +9,7 @@ import type { Db } from '../db/db';
 export class LoginError extends Error {
   constructor(
     /** guestLinked: this device's guest account now has a real sign-in, which it must use instead. */
-    readonly code: 'invalidToken' | 'notConfigured' | 'invalidCode' | 'codeExpired' | 'tooManyAttempts' | 'rateLimited' | 'invalidPhone' | 'providerError' | 'guestLinked',
+    readonly code: 'identityInUse' | 'invalidToken' | 'notConfigured' | 'invalidCode' | 'codeExpired' | 'tooManyAttempts' | 'rateLimited' | 'invalidPhone' | 'providerError' | 'guestLinked',
     message?: string,
     readonly retryAfterMs?: number,
   ) {
@@ -119,7 +119,7 @@ export async function exchangeWechatCode(
   code: unknown,
   config: { appId: string; secret: string } | null,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ subject: string }> {
+): Promise<{ subject: string; openId: string }> {
   if (!config) throw new LoginError('notConfigured', 'WECHAT_APP_ID / WECHAT_APP_SECRET are not set');
   if (typeof code !== 'string' || !code) throw new LoginError('invalidCode');
   const url = new URL('https://api.weixin.qq.com/sns/oauth2/access_token');
@@ -134,8 +134,8 @@ export async function exchangeWechatCode(
   }
   if (body?.errcode === 40029 || body?.errcode === 40163) throw new LoginError('invalidCode');
   if (body?.errcode || typeof body?.openid !== 'string' || !body.openid) throw new LoginError('providerError');
-  // unionid is stable across the publisher's apps; fall back to openid.
-  return { subject: typeof body.unionid === 'string' && body.unionid ? body.unionid : body.openid };
+  // A later response may omit unionid. Always keep the verified app-scoped identifier too.
+  return { subject: typeof body.unionid === 'string' && body.unionid ? body.unionid : body.openid, openId: body.openid };
 }
 
 // ---------------------------------------------------------------------------

@@ -298,4 +298,9 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX revoked_sessions_expiry ON revoked_sessions(expires_at)
   `,
+  // Legacy WeChat subjects can be either ID. Learn the pair only from a verified exchange.
+  `
+  ALTER TABLE identities ADD COLUMN wechat_openid text;
+  CREATE UNIQUE INDEX identities_wechat_openid ON identities(wechat_openid) WHERE wechat_openid IS NOT NULL
+  `,
 ];

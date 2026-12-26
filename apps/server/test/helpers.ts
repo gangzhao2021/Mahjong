@@ -62,7 +62,7 @@ afterEach(async () => {
 export const FAKE_VERIFIERS: IdentityVerifiers = {
   apple: async (t) => `apple-${t}`,
   google: async (t) => `google-${t}`,
-  wechat: async (c) => `wechat-${c}`,
+  wechat: async (c) => ({ subject: `wechat-${c}`, openId: `openid-${c}` }),
 };
 
 export async function startServer(config = FAST, options: TestServerOptions = {}): Promise<TestServer> {

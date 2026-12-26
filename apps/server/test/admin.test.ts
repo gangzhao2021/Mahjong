@@ -178,7 +178,7 @@ describe('analytics (PRD §33)', () => {
     const now = () => new Date();
     const { server, admin, code } = await adminServer(now);
     const ids = [];
-    for (const d of ['ret-a', 'ret-b', 'ret-c']) ids.push((await server.services.accounts.login('guest', d)).player.id);
+    for (const d of ['ret-a', 'ret-b', 'ret-c']) ids.push((await server.services.accounts.login({ provider: 'guest', subject: d })).player.id);
     const db = server.services.db;
     const ago = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000);
     // All three signed up 9 days ago; a came back the next day, b a week later, c never.
@@ -198,7 +198,7 @@ describe('analytics (PRD §33)', () => {
 describe('table usage', () => {
   it('counts games per table and mode, once per player and game', async () => {
     const { server, admin, code } = await adminServer(() => new Date());
-    const id = (await server.services.accounts.login('guest', 'usage-a')).player.id;
+    const id = (await server.services.accounts.login({ provider: 'guest', subject: 'usage-a' })).player.id;
     const db = server.services.db;
     const log = (stake: object | undefined, xueliu: boolean) => JSON.stringify({ ...(stake ? { stake } : {}), ruleSet: { xueliu } });
     const rows: [string, number, string][] = [
