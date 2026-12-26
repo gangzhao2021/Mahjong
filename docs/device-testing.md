@@ -2,7 +2,7 @@
 
 真机上才能确认的有：苹果登录、谷歌登录、音效和静音开关、钥匙串存储、横屏和刘海屏、App 切到后台再回来的重连。
 
-应用用到了 Expo Go 不带的原生模块（谷歌登录），所以要打一个**开发版**装到手机上，之后改代码会热更新，不用每次重新打包。
+应用用到了 Expo Go 不带的原生模块（谷歌、微信登录），所以要打一个**开发版**装到手机上，之后改代码会热更新，不用每次重新打包。
 
 ## 1. 一次性准备
 
@@ -13,11 +13,7 @@
 npx eas-cli@latest login
 ```
 
-3. 在 `apps/mobile` 里关联项目（会在 `app.json` 里写入 `projectId`）：
-
-```bash
-cd apps/mobile && npx eas-cli@latest init
-```
+3. 在 `apps/mobile` 运行 `npx eas-cli@latest project:info`，核对已关联的项目和团队。
 
 4. iOS 需要苹果开发者账号（每年 99 美元）；第一次打包时 EAS 会引导登录并自动生成证书，还要注册测试手机（按提示扫码即可）。Android 不需要账号。
 
@@ -29,7 +25,7 @@ cd apps/mobile && npx eas-cli@latest init
 EXPO_PUBLIC_SERVER_URL=http://电脑IP:8787
 ```
 
-开发版的 JS 由电脑上的开发服务器提供，地址从这个文件读取，`eas.json` 里 `development` 配置的值在这里不起作用。IP 变了只要改这个文件，再重启开发服务器（`pnpm mobile --clear`），不用重新打包。
+开发版的 JS 由电脑上的开发服务器提供，地址从这个文件读取。国内版设置了 `EXPO_PUBLIC_CHINA_SERVER_URL` 时优先使用该地址。IP 变了只要改这个文件，再重启开发服务器（`pnpm mobile --clear`），不用重新打包。
 
 启动服务端：
 
@@ -38,6 +34,28 @@ pnpm server
 ```
 
 系统防火墙第一次可能询问是否允许 Node.js 访问网络，选“允许”。
+
+## 登录联调
+
+国际版使用 `development`、`preview`、`production`，国内版分别加 `-china`。两版共用对应的 [EAS 环境](https://docs.expo.dev/eas/environment-variables/usage/)。开发客户端连接本地 Metro 时，本地配置也要和原生包一致。国内版在 `apps/mobile/.env.local` 设置 `EXPO_PUBLIC_REGION=china`，并在服务端设置 `REGION=china`。更改原生登录参数或地区后，重新生成原生工程并构建。
+
+| 用途 | 客户端或 EAS | 对应地区的服务端 |
+|---|---|---|
+| 国际版 | `APP_ID`、`EXPO_PUBLIC_SERVER_URL` | `REGION=global` |
+| 国内版 | `CHINA_APP_ID`、`EXPO_PUBLIC_CHINA_SERVER_URL` | `REGION=china` |
+| Apple | 在两个 iOS App ID 各启用 Apple 登录 | `APPLE_CLIENT_IDS` 首项为本版包名，另配 `APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY` 用于授权码交换和撤销 |
+| Google | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`、`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` 和 [iOS 客户端 ID 反序的 URL scheme](https://developers.google.com/identity/sign-in/ios/start-integrating) `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME` | `GOOGLE_CLIENT_IDS` 包含 Web 客户端 ID |
+| 微信 | `EXPO_PUBLIC_WECHAT_APP_ID`、以斜杠结尾的 HTTPS `EXPO_PUBLIC_WECHAT_UNIVERSAL_LINK` | 同一 `WECHAT_APP_ID` 和 `WECHAT_APP_SECRET` |
+| 手机号 | 国内版 | `ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`、`ALIYUN_SMS_SIGN_NAME`、`ALIYUN_SMS_TEMPLATE_CODE` |
+
+从仓库根目录运行 `pnpm auth:check global` 或 `pnpm auth:check china`。检查读取客户端的 `.env`、`.env.local` 和服务端的 `apps/server/.env`，当前进程变量优先。用目标环境的变量运行，命令不会拉取远端密钥。服务端密钥（包括稳定的 `SESSION_SECRET` 和 `ID_HASH_SECRET`）只放在服务端安全环境，勿写入客户端、EAS 或版本库。
+
+检查默认离线，只核对配置和标识对应关系。加 `--online` 会在本地检查通过后请求公开的 `GET /config`，确认地区和可用登录方式。两种模式均不提交登录、不发短信，也无法判断凭据是否有效。日常游客开发无需通过发布检查。
+
+- Android 在 Google 和微信后台分别核对对应包名及安装包的签名。区分本地、EAS 和商店分发签名。
+- iOS 核对回调 scheme 和关联域名。在微信 Universal Link 域名上配置 [AASA](https://developer.apple.com/documentation/xcode/supporting-associated-domains)，确认应用标识和回调路径匹配。
+- 真机分别从登录页、游客绑定页测试成功、取消、拒绝和超时。超时后再试，旧回调不能切换账号。微信另测未安装、切到后台再返回。
+- 短信使用授权测试号码。检查重复发送、错误码、过期、重发后旧码失效及成功后不能复用。重复绑定和跨账号冲突均应保留原进度。在另一台设备登录，核对玩家 ID、余额、段位、战绩和成就。
 
 ## 3. 打开发版
 

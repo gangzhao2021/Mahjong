@@ -4,6 +4,7 @@
   "packageManager": "pnpm@10.13.1",
   "scripts": {
     "test": "vitest run",
+    "auth:check": "node scripts/auth-check.mjs",
     "typecheck": "tsc -p packages/engine && tsc -p packages/ai-play && tsc -p packages/dialogue && tsc -p packages/protocol && tsc -p apps/server && tsc -p apps/mobile && tsc -p apps/admin",
     "server": "pnpm --filter @mahjong/server dev",
     "mobile": "pnpm --filter @mahjong/mobile start",

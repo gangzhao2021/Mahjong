@@ -4,7 +4,7 @@
 
 ## 建议的顺序
 
-1. 注册 Expo 账号，按 [device-testing.md](device-testing.md) 打 Android 开发版上手机。这是第一次原生编译，最可能发现新问题。
+1. 按 [device-testing.md](device-testing.md) 核对 Expo 项目和登录配置，打开发版上手机。
 2. 配好模型密钥，跑 `pnpm llm:smoke`。
 3. 决定正式的 bundle ID 和域名，部署测试服务器，跑 `smoke:deploy`。
 4. 换美术和声音，请法务审核，上架国际版（PRD：不要让国际版等版号）。
@@ -17,8 +17,8 @@
 - [ ] 定正式的应用名和商标。现在的“麻将 / Mahjong”是临时的通用名，商店里不容易被搜到，也不容易注册商标；大陆版申请软著和版号前就要定下来。要改的地方：`app.json`、`apps/mobile/src/strings.ts`（`appTitle`、`brand`、`consent.title`、`inviteText`）、`apps/server/src/invite.ts`、`apps/server/src/legal.ts`。
 - [ ] 换掉占位应用图标和启动图（`apps/mobile/assets`）。
 
-- [ ] 把 `app.json` 里的 bundle ID / package `com.example.mahjong` 换成正式的（国内版自动加 `.cn`，或用 `APP_ID` 指定）。
-- [ ] 把 `eas.json` 里的服务器地址和 `ascAppId` 换成正式值。
+- [ ] 依照[登录联调说明](device-testing.md#登录联调)在 EAS 设置两版各自的包名和 HTTPS 地址，在对应的服务端环境运行 `pnpm auth:check global --online` 或 `pnpm auth:check china --online`。核对真机的授权回调、绑定和撤销。
+- [ ] 把 `eas.json` 的 `ascAppId` 换成正式值。
 - [ ] 用录制或授权的音效和音乐替换 `apps/mobile/assets/sounds`（现在是程序合成的占位声音）。
 - [ ] 请法务审核 `/legal/privacy`、`/legal/terms`、`/legal/sdks`（`apps/server/src/legal.ts`），补全运营主体和联系方式，去掉“草案”标记。政策有实质变化时，修改 `ConsentScreen.tsx` 里的 `CONSENT_VERSION`，让玩家重新同意。
 - [ ] 核对中国区隐私草案中“只保存核验结果和出生年份”的表述。实名流程目前会写入完整出生日期和证件号哈希（`apps/server/src/accounts/accounts.ts` 中的 `birth_date`、`id_hash`）。发布前统一实际存储与披露范围。
