@@ -152,6 +152,7 @@ export class Lobby {
         if (msg.type === 'hello') {
           if (msg.protocol !== PROTOCOL_VERSION) return fail('protocolMismatch', `Server speaks protocol ${PROTOCOL_VERSION}`);
           player = await this.s.accounts.authenticate(msg.token);
+          if (socket.readyState !== socket.OPEN) return;
           if (!player) return fail('unauthorized', 'Invalid or expired session');
           // The China build talks Chinese only (Appendix D); older clients send no locale.
           const language: Language = this.s.region !== 'china' && msg.locale === 'en' ? 'en' : 'zh';
@@ -166,21 +167,25 @@ export class Lobby {
             .catch(() => null);
           // The login reward arrives by itself: no button to remember to press.
           const login = this.deps.config.autoLoginReward ? await this.payLoginReward(player.id) : null;
+          const account = await accountSummary(this.s, (login && (await this.s.accounts.get(player.id))) || player);
+          if (socket.readyState !== socket.OPEN) return;
           const room = this.rooms.get(player.id);
+          const waiting = this.friends.tableOf(player.id);
           send({
             type: 'welcome',
             playerId: player.id,
             inGame: !!room && !room.isClosed,
             banterLevel: this.banterOf(player),
             catalog: this.catalogFor(language),
-            // Re-read after paying the login reward so the summary shows it as taken.
-            account: await accountSummary(this.s, (login && (await this.s.accounts.get(player.id))) || player),
+            probes: true,
+            ...(waiting ? { friendRoom: this.friends.info(waiting) } : {}),
+            account,
           });
           if (login) send({ type: 'rewards', items: [{ kind: 'login', id: 'login', amount: login.amount }], balance: login.balance });
           if (room && !room.isClosed) room.attach(socket, this.seatIn(room, player.id));
           else await this.deliverPendingResult(player.id, send);
-          const waiting = this.friends.tableOf(player.id);
-          if (waiting) this.friends.broadcast(waiting);
+          const current = this.friends.tableOf(player.id);
+          if (current) this.friends.broadcast(current);
           return;
         }
         if (!player) return fail('helloRequired', 'Send hello first');
@@ -211,7 +216,20 @@ export class Lobby {
     fail: (code: ErrorCode, message: string) => void,
   ): Promise<void> {
     const room = this.rooms.get(player.id);
+    // A delayed command on a replaced socket must not affect the resumed seat.
+    if (room && (msg.type === 'action' || msg.type === 'setAutoPlay' || msg.type === 'setFastPace' ||
+        msg.type === 'skipToResults' || msg.type === 'nextHand' || msg.type === 'leaveGame') &&
+        !room.attached(socket, this.seatIn(room, player.id))) {
+      return send({ type: 'left' });
+    }
     switch (msg.type) {
+      case 'probe': {
+        if (!Number.isSafeInteger(msg.id)) return fail('badMessage', 'Invalid probe');
+        const seat = room && !room.isClosed ? this.seatIn(room, player.id) : undefined;
+        const attached = !!room && seat !== undefined && room.attached(socket, seat);
+        if (msg.refresh && attached && room) send({ type: 'table', table: room.snapshot(seat), events: [] });
+        return send({ type: 'probeAck', id: msg.id, attached });
+      }
       case 'startGame': {
         if (room && !room.gameOver && !room.isClosed) {
           room.attach(socket, this.seatIn(room, player.id)); // already playing: just resend the table
@@ -263,6 +281,10 @@ export class Lobby {
         if (!room) return fail('notInGame', 'No active game');
         if (!isWellFormedAction(msg.action) || !Number.isInteger(msg.version)) return fail('badMessage', 'Malformed action');
         const seat = this.seatIn(room, player.id);
+        if ((msg.gameId !== undefined && msg.gameId !== room.id) ||
+            (msg.handIndex !== undefined && msg.handIndex !== room.currentHandIndex)) {
+          return send({ type: 'table', table: room.snapshot(seat), events: [] });
+        }
         const error = room.humanAction({ ...msg.action, seat } as Action, msg.version, seat);
         if (error) fail('illegalAction', error);
         return;

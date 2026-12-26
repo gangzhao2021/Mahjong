@@ -22,7 +22,7 @@ export interface FriendActions {
 }
 
 /** Before joining: create a room, or type a friend's room number. */
-export function FriendRoomEntrySheet({ maxHands, actions, onClose }: { maxHands: number; actions: FriendActions; onClose(): void }) {
+export function FriendRoomEntrySheet({ interrupted, maxHands, actions, onClose }: { interrupted: React.ReactNode; maxHands: number; actions: FriendActions; onClose(): void }) {
   const [hands, setHands] = useState(Math.min(4, maxHands));
   const [xueliu, setXueliu] = useState(false);
   const [aiLevel, setAiLevel] = useState<AiLevel | null>(null);
@@ -35,7 +35,7 @@ export function FriendRoomEntrySheet({ maxHands, actions, onClose }: { maxHands:
     <Btn label={T.friend.create} primary onPress={() => actions.create(hands, xueliu, aiLevel)} />
   );
   return (
-    <Sheet title={T.friend.title} onClose={onClose} width={460} footer={submit}>
+    <Sheet title={T.friend.title} onClose={onClose} width={460} footer={interrupted ?? submit}>
       <Choices<boolean> options={[false, true]} value={joining} label={(join) => join ? T.joinRoom : T.friend.createTitle} onChange={setJoining} />
       <Text style={formStyles.hint}>{T.friend.intro}</Text>
       {joining ? (
@@ -48,7 +48,7 @@ export function FriendRoomEntrySheet({ maxHands, actions, onClose }: { maxHands:
             autoFocus keyboardType="number-pad" returnKeyType="go"
             placeholder="123456"
             accessibilityLabel={T.friend.roomNumber}
-            onSubmitEditing={() => number && actions.join(number)}
+            onSubmitEditing={() => !interrupted && number && actions.join(number)}
           />
           {!!code && !number && <Text style={formStyles.error}>{T.wrongCode}</Text>}
         </>

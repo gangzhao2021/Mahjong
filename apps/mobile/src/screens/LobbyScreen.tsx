@@ -26,6 +26,7 @@ interface Props {
   token: string;
   account: AccountSummary;
   status: ConnectionStatus;
+  onRetry(): void;
   onAccount(account: AccountSummary): void;
   onStart(options: GameOptions): void;
   onOpenAccount(tab: 'profile' | 'signInMethods'): void;
@@ -49,7 +50,7 @@ const TIER: Record<string, { fill: string; rim: string; ink: string }> = {
 const TIER_FALLBACK = { fill: '#607d8b', rim: '#cfd8dc', ink: '#fff' };
 const LESSON_COUNT = 6;
 
-export function LobbyScreen({ info, token, account, status, onAccount, onStart, onOpenAccount, onOpenTutorial, onOpenHistory, onOpenRules, friendRoom, friend, tutorialDone }: Props) {
+export function LobbyScreen({ info, token, account, status, onRetry, onAccount, onStart, onOpenAccount, onOpenTutorial, onOpenHistory, onOpenRules, friendRoom, friend, tutorialDone }: Props) {
   const [privateOpen, setPrivateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
@@ -288,9 +289,12 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
           {!online ? (status === 'connecting' ? T.connecting : T.offline) : limit!.kind === 'minor' ? T.minorLimit(limit!.until) : T.guestLimit(limit!.until)}
         </Text>
       )}
-
+      {status === 'offline' && !friendOpen && !privateOpen && !friendRoom && <Btn label={T.retry} onPress={onRetry} />}
     </>
   );
+  const interrupted = online ? null : status === 'offline'
+    ? <Btn primary label={T.reconnectNow} onPress={onRetry} />
+    : <Text accessibilityLiveRegion="polite" style={formStyles.hint}>{T.reconnecting}</Text>;
   const scrollHeader = large || short || (remindBind && height < 480);
   const covered = !!friendRoom || friendOpen || settingsOpen || privateOpen || achievementsOpen;
   return (
@@ -308,11 +312,12 @@ export function LobbyScreen({ info, token, account, status, onAccount, onStart, 
       {friendRoom ? (
         <WaitingRoomSheet room={friendRoom} myId={account.playerId} actions={friend} />
       ) : (
-        friendOpen && <FriendRoomEntrySheet maxHands={info.privateRoom.maxHands} actions={friend} onClose={() => setFriendOpen(false)} />
+        friendOpen && <FriendRoomEntrySheet interrupted={interrupted} maxHands={info.privateRoom.maxHands} actions={friend} onClose={() => setFriendOpen(false)} />
       )}
       {achievementsOpen && <AchievementsSheet token={token} account={account} onAccount={onAccount} onClose={() => setAchievementsOpen(false)} />}
       {privateOpen && (
         <PrivateRoomSheet
+          interrupted={interrupted}
           info={info}
           balance={account.balance}
           onClose={() => setPrivateOpen(false)}
@@ -353,7 +358,7 @@ function aiMixKind(skill: TableInfo['aiSkill']): string {
   return 'medium';
 }
 
-function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerInfo; balance: number; onClose(): void; onCreate(o: GameOptions): void }) {
+function PrivateRoomSheet({ interrupted, info, balance, onClose, onCreate }: { interrupted: React.ReactNode; info: ServerInfo; balance: number; onClose(): void; onCreate(o: GameOptions): void }) {
   const maxBase = Math.max(0, Math.min(Math.floor(balance * info.privateRoom.maxBaseRatio), info.privateRoom.maxBase));
   const [base, setBase] = useState(String(Math.min(10, maxBase)));
   const [hands, setHands] = useState(Math.min(4, info.privateRoom.maxHands));
@@ -375,7 +380,7 @@ function PrivateRoomSheet({ info, balance, onClose, onCreate }: { info: ServerIn
     />
   );
   return (
-    <Sheet title={T.privateRoom} onClose={onClose} footer={create}>
+    <Sheet title={T.privateRoom} onClose={onClose} footer={interrupted ?? create}>
       <View style={styles.baseRow}>
         <Text style={styles.roomTitle}>{T.baseScore}</Text>
         <FormInput selectTextOnFocus returnKeyType="done" style={[formStyles.input, styles.base]} value={base} onChangeText={setBase} keyboardType="number-pad" accessibilityLabel={T.baseScore} />

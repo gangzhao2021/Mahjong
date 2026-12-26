@@ -137,24 +137,26 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   // Friend rooms keep everyone's pace, so the setting is not sent there.
   const friendTable = table.stake.kind === 'friend';
   useEffect(() => {
-    if (!friendTable && table.fastPace !== settings.fastPace) setFastPace(settings.fastPace);
-  }, [friendTable, table.fastPace, settings.fastPace, setFastPace]);
+    if (game.status === 'online' && !friendTable && table.fastPace !== settings.fastPace) setFastPace(settings.fastPace);
+  }, [game.status, friendTable, table.fastPace, settings.fastPace, setFastPace]);
   // Shortcut moves, at most one per view version, after a short beat so the player sees what happened.
-  const autoActed = useRef(-1);
+  const autoActed = useRef<string | null>(null);
+  const decision = `${table.gameId}:${table.handIndex}:${view.version}`;
   const inTutorial = !!lesson;
   const explaining = lesson && !lesson.interactive;
   const chatButton = inTutorial ? null : (
     <Btn icon={MessageCircle} label={`${T.chat}${unreadChat ? ` · ${unreadChat}` : ''}`} primary={unreadChat > 0} onPress={() => showChat(true)} />
   );
   const shortcut = useMemo(() => (inTutorial || table.autoPlay || me.won ? null : autoMove(view, auto)), [inTutorial, table.autoPlay, me.won, view, auto]);
+  const act = game.act;
   useEffect(() => {
-    if (!shortcut || autoActed.current === view.version) return;
+    if (game.status !== 'online' || !shortcut || autoActed.current === decision) return;
     const timer = setTimeout(() => {
-      autoActed.current = view.version;
-      game.act(shortcut);
+      autoActed.current = decision;
+      act(shortcut);
     }, 500);
     return () => clearTimeout(timer);
-  }, [shortcut, view.version, game]);
+  }, [shortcut, decision, act, game.status]);
   // The AI's recommendation for the claim in front of me, kept only for that view.
   const [claimHint, setClaimHint] = useState<{ version: number; action: DistributiveOmit<Action, 'seat'> } | null>(null);
   const myDiscard = stage.kind === 'turn' && stage.seat === view.seat && !!view.legal.discard;
@@ -187,7 +189,6 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
       return { handKey, tiles };
     });
   }, [handKey, suggestion, view.phase]);
-  const act = game.act;
   const onDiscard = useCallback((tile: TileKind) => act({ type: 'discard', tile }), [act]);
   // Tiles whose discard makes the hand ready, marked 听 in the hand (setting; not while auto-playing).
   const readyAfter = useMemo(() => (settings.markReady && !table.autoPlay ? readyDiscards(view) : []), [view, settings.markReady, table.autoPlay]);
@@ -289,6 +290,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   const closeMore = () => setMoreOpen(false);
   // Back closes what is open on top of the table, then asks before leaving the game.
   useBackPress(() => {
+    if (game.status !== 'online') return true;
     if (confirmLeave) setConfirmLeave(false);
     else if (moreOpen) setMoreOpen(false);
     else if (autoOpen) setAutoOpen(false);
@@ -333,7 +335,7 @@ export function GameScreen({ game, onNewGame, lesson }: { lesson?: { coach: Reac
   const overlay = chatOpen || confirmLeave || trackerOpen || autoOpen || moreOpen;
   const hideTable = overlay || !!(view.phase === 'ended' && view.result);
   return (
-    <TableClock table={table} receivedAt={receivedAt}>
+    <TableClock table={table} receivedAt={receivedAt} online={game.status === 'online'}>
       <Felt>
       <View accessibilityElementsHidden={hideTable} importantForAccessibility={hideTable ? 'no-hide-descendants' : 'auto'}
         style={[styles.stage, { width, height, transform: [{ scale }] }]}>

@@ -11,6 +11,19 @@ const roomWith = (n: number) => (m: ServerMessage): m is FriendMsg => isFriend(m
 const PATIENT = { ...FAST, timers: { ...FAST.timers, discardMs: 5_000, claimMs: 5_000, swapMs: 5_000, dingqueMs: 5_000 } };
 
 describe('friend rooms', () => {
+  it('includes the waiting room in the reconnect welcome', async () => {
+    const server = await startServer();
+    const host = await Client.connect(server);
+    await host.hello('device-waiting-host');
+    host.send({ type: 'createFriendRoom', handsPerGame: 1 });
+    const { room } = await host.next(roomWith(1));
+    host.close();
+    const resumed = await Client.connect(server);
+    const welcome = await resumed.hello('device-waiting-host');
+    expect(welcome.friendRoom?.code).toBe(room!.code);
+    expect(welcome.inGame).toBe(false);
+  });
+
   it('deals only one table when the host taps start twice', async () => {
     const server = await startServer();
     const host = await Client.connect(server);

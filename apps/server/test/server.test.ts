@@ -153,6 +153,42 @@ describe('game server', () => {
     expect(first.table.view.players[1].hand).toBeNull();
   });
 
+  it('refreshes only the attached seat before acknowledging resume and rejects old hand taps', async () => {
+    const server = await startServer({ ...FAST, timers: { ...FAST.timers, swapMs: 60000 },
+      ai: { minDelayMs: 60000, maxDelayMs: 60000, beginnerExtraMs: 0 } });
+    const client = await Client.connect(server);
+    expect((await client.hello()).probes).toBe(true);
+    client.send({ type: 'startGame', options: { private: { baseScore: 0, handsPerGame: 2 } } });
+    const { table } = await client.next(isTable);
+    client.send({ type: 'probe', id: 7, refresh: true });
+    const refreshed = await client.next(isTable);
+    expect(refreshed.events).toEqual([]);
+    expect(refreshed.table.view.players[1].hand).toBeNull();
+    expect(refreshed.table.view.version).toBe(table.view.version);
+    const ack = await client.next((m): m is Extract<ServerMessage, { type: 'probeAck' }> => m.type === 'probeAck');
+    expect(ack).toMatchObject({ id: 7, attached: true });
+    client.send({ type: 'action', gameId: table.gameId, handIndex: table.handIndex - 1,
+      version: table.view.version, action: { type: 'discard', tile: 3 } });
+    expect((await client.next(isTable)).table.view.version).toBe(table.view.version);
+    expect(client.messages.some(m => m.type === 'error')).toBe(false);
+  });
+
+  it('ignores a delayed leave from a socket replaced during recovery', async () => {
+    const server = await startServer({ ...FAST, timers: { ...FAST.timers, swapMs: 60000 } });
+    const first = await Client.connect(server);
+    await first.hello('device-switched');
+    first.send({ type: 'startGame', options: { private: { baseScore: 0, handsPerGame: 2 } } });
+    await first.next(isTable);
+    const second = await Client.connect(server);
+    await second.hello('device-switched');
+    await second.next(isTable);
+    first.send({ type: 'leaveGame' });
+    await first.next((m): m is Extract<ServerMessage, { type: 'left' }> => m.type === 'left');
+    second.send({ type: 'probe', id: 9 });
+    const ack = await second.next((m): m is Extract<ServerMessage, { type: 'probeAck' }> => m.type === 'probeAck');
+    expect(ack.attached).toBe(true);
+  });
+
   it('keeps the game running after a disconnect and lets the player take control back', async () => {
     const server = await startServer({ ...FAST, timers: { ...FAST.timers, discardMs: 60_000, claimMs: 60_000, swapMs: 60_000, dingqueMs: 60_000 }, ai: { minDelayMs: 50, maxDelayMs: 60, beginnerExtraMs: 0 } });
     const a = await Client.connect(server);

@@ -14,21 +14,27 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   let res: Response;
+  let json: Record<string, unknown>;
   try {
     res = await fetch(`${SERVER_HTTP}${path}`, {
       method,
+      signal: controller.signal,
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+    const text = await res.text();
+    json = text ? JSON.parse(text) : {};
   } catch {
     throw new ApiError(0, 'network');
+  } finally {
+    clearTimeout(timeout);
   }
-  const text = await res.text();
-  const json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   if (!res.ok) throw new ApiError(res.status, String(json.error ?? 'serverError'), json);
   return json as T;
 }

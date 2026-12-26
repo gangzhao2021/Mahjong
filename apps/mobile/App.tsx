@@ -2,7 +2,7 @@ import { colors } from './src/theme';
 import type { AccountSummary, GameOptions, ServerInfo } from '@mahjong/protocol';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn } from './src/components/ActionBar';
 import { Felt, FeltBackground } from './src/components/Felt';
@@ -65,6 +65,7 @@ function Main() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [progress, setProgress] = useState<string[] | null>(null);
   const [configFailed, setConfigFailed] = useState(false);
+  const [configAttempt, setConfigAttempt] = useState(0);
   const [consented, setConsented] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     void loadConsent().then(setConsented);
@@ -105,7 +106,7 @@ function Main() {
       live = false;
       clearTimeout(retry);
     };
-  }, []);
+  }, [configAttempt]);
 
   const logout = useCallback(() => {
     void saveToken(null);
@@ -169,6 +170,14 @@ function Main() {
   );
 
   const offline = (!info && configFailed) || (!!token && !game.account && game.status === 'offline');
+  const retry = () => {
+    if (!info) {
+      setConfigFailed(false);
+      setConfigAttempt(attempt => attempt + 1);
+    }
+    if (game.status === 'offline') game.retryConnection();
+  };
+  const syncing = game.status === 'syncing';
   let screen: React.ReactNode;
   if (SHOW_TILE_GALLERY) {
     screen = <TileGallery />;
@@ -181,14 +190,15 @@ function Main() {
   } else if (consented === false) {
     // Nothing is collected until the player agrees (PRD Appendix D.7).
     screen = <ConsentScreen onAgree={() => setConsented(true)} onOpenTutorial={() => setTutorialOpen(true)} global={info?.region !== 'china'} />;
-  } else if (!info || token === undefined || consented === undefined || (token && !game.account)) {
+  } else if (!info || token === undefined || consented === undefined || (token && (!game.account || (syncing && !game.table && !game.friendRoom)))) {
     screen = (
       <Felt>
         <ScrollView contentContainerStyle={styles.splash}>
           <TileFan width={48} />
           <Text style={styles.splashTitle}>{T.brand}</Text>
           <ActivityIndicator color={colors.highlight} />
-          <Text accessibilityLiveRegion="polite" style={styles.splashText}>{offline ? T.offline : T.connecting}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.splashText}>{offline ? T.offline : syncing ? T.syncing : T.connecting}</Text>
+          {consented && offline && <Btn label={T.retry} primary onPress={retry} />}
           {consented && offline && <Btn label={T.tutorial.offline} onPress={() => setTutorialOpen(true)} />}
         </ScrollView>
       </Felt>
@@ -202,7 +212,7 @@ function Main() {
   } else if (historyOpen && !game.table) {
     screen = <HistoryScreen token={token} onClose={() => setHistoryOpen(false)} />;
   } else if (game.table) {
-    screen = <GameScreen game={{ ...game, table: game.table }} onNewGame={() => start(nextGameOptions(game.table!.stake, lastOptions.current, getSettings().practiceAiLevel))} />;
+    screen = <GameScreen key={game.table.gameId} game={{ ...game, table: game.table }} onNewGame={() => start(nextGameOptions(game.table!.stake, lastOptions.current, getSettings().practiceAiLevel))} />;
   } else {
     screen = (
       <LobbyScreen
@@ -210,6 +220,7 @@ function Main() {
         token={token}
         account={game.account!}
         status={game.status}
+        onRetry={retry}
         onAccount={setAccount}
         onStart={start}
         onOpenAccount={setAccountOpen}
@@ -223,15 +234,17 @@ function Main() {
     );
   }
 
-  const reconnecting = !!token && !!game.account && game.status !== 'online' && !tutorialOpen;
-  const toast = errorToast ?? chatToast ?? startToast ?? friendToast ?? noticeToast ?? breakToast ?? rewardToast ?? (game.leftReason ? T.startRejected[game.leftReason] : null);
+  const recovering = !!token && !!game.account && !!(game.table || game.friendRoom) &&
+    game.status !== 'online' && !tutorialOpen && !rulesOpen && (!!game.table || (!accountOpen && !historyOpen));
+  const toast = (game.waiting && !tutorialOpen ? T.waitingResponse : null) ?? errorToast ?? chatToast ?? startToast ?? friendToast ?? noticeToast ?? breakToast ?? rewardToast ?? (game.leftReason ? T.startRejected[game.leftReason] : null);
   const pending = !!game.pendingResult && !game.table;
-  const covered = pending || !!(info && token && game.account && accountOpen && !game.table);
+  const covered = recovering || pending || !!(info && token && game.account && accountOpen && !game.table);
   return (
     <View style={styles.root}>
       <StatusBar hidden />
       <FeltBackground />
-      <View style={{ flex: 1 }} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+      <View style={{ flex: 1 }} {...(Platform.OS === 'web' && covered ? { inert: true } : {})}
+        aria-hidden={covered} pointerEvents={recovering ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
         {screen}
       </View>
       {info && token && game.account && accountOpen && !game.table && (
@@ -258,20 +271,38 @@ function Main() {
           <Btn label={T.ok} primary onPress={game.dismissPendingResult} />
         </Sheet>
       )}
-      {(toast || reconnecting) && (
+      {recovering && <Recovery table={!!game.table} syncing={syncing} offline={game.status === 'offline'}
+        retry={retry} tutorial={() => setTutorialOpen(true)} />}
+      {toast && !recovering && (
         <View pointerEvents="none" style={{ position: 'absolute', top: TOAST_TOP + insets.top, left: insets.left, right: insets.right }}>
           <View style={styles.toast}>
-            {reconnecting && (
-              <View style={styles.connection}>
-                <ActivityIndicator color={colors.highlight} />
-                <Text accessibilityLiveRegion="polite" style={styles.toastText}>{T.reconnecting}</Text>
-              </View>
-            )}
-            {toast && <Text accessibilityLiveRegion="polite" style={styles.toastText}>{toast}</Text>}
+            <Text accessibilityLiveRegion="polite" style={styles.toastText}>{toast}</Text>
           </View>
         </View>
       )}
     </View>
+  );
+}
+
+function Recovery({ table, syncing, offline, retry, tutorial }: {
+  table: boolean; syncing: boolean; offline: boolean; retry(): void; tutorial(): void;
+}) {
+  // Block stale controls immediately without flashing a dialog for a fast resume.
+  const [visible, setVisible] = useState(!syncing);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 350);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!visible && syncing) return null;
+  return (
+    <Sheet title={syncing ? T.syncing : T.reconnecting} width={400}>
+      <View style={styles.connection}>
+        <ActivityIndicator color={colors.ink} />
+        <Text accessibilityLiveRegion="polite" style={styles.recoveryText}>{table ? T.recovering : T.recoveringRoom}</Text>
+      </View>
+      {offline && <Btn primary label={T.retry} onPress={retry} />}
+      {!syncing && <Btn label={T.tutorial.offline} onPress={tutorial} />}
+    </Sheet>
   );
 }
 
@@ -289,6 +320,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     maxWidth: '80%',
   },
+  recoveryText: { flexShrink: 1, color: colors.ink, lineHeight: 21 },
   connection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   toastText: { flexShrink: 1, color: '#fff', textAlign: 'center', lineHeight: 20 },
 });

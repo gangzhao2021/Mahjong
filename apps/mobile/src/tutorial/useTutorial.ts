@@ -156,6 +156,8 @@ export function useTutorial(lesson: Lesson, onExit: () => void): TutorialState {
   const noop = () => undefined;
   const game: GameApi & { table: TableSnapshot } = {
     status: 'online',
+    waiting: false,
+    retryConnection: () => {},
     playerId: 'tutorial',
     table,
     receivedAt,

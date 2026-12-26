@@ -357,6 +357,10 @@ export class Room {
     else h.ctrl.send({ type: 'table', table: this.snapshotFor(seat), events: [] });
   }
 
+  attached(socket: WebSocket, seat: Seat): boolean {
+    return this.stateOf(seat).ctrl.holds(socket);
+  }
+
   detach(socket: WebSocket): void {
     for (const h of this.humans) {
       // The socket is already closed when this runs, so match it rather than its state.
@@ -660,6 +664,7 @@ export class Room {
       view: viewFor(this.hand, seat),
       timer,
       autoPlay: h?.autoPlay ?? false,
+      readyForNextHand: h?.ready ?? false,
       fastForward: this.fastForward,
       fastPace: this.fastPace,
       deal: this.dealProof(),

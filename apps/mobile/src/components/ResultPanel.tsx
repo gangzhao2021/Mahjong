@@ -31,18 +31,14 @@ interface Props {
   onHome(): void;
 }
 
-function NextHandButton({ friend, onNextHand }: { friend: boolean; onNextHand(): void }) {
+function NextHandButton({ friend, ready, onNextHand }: { friend: boolean; ready: boolean; onNextHand(): void }) {
   const countdown = useSeconds('nextHand');
-  const [ready, setReady] = useState(false);
   return (
     <Btn
       label={ready && friend ? T.friend.readyWaiting : countdown !== null ? `${T.nextHand} (${countdown})` : T.nextHand}
       disabled={ready && friend}
       primary={!ready}
-      onPress={() => {
-        setReady(true);
-        onNextHand();
-      }}
+      onPress={onNextHand}
     />
   );
 }
@@ -90,7 +86,7 @@ export function ResultPanel({ hidden, chatButton, table, result, handCoins, game
           {table.stake.kind !== 'friend' && <Btn label={T.newGame} primary onPress={onNewGame} />}
         </>
       ) : (
-        <NextHandButton friend={table.stake.kind === 'friend'} onNextHand={onNextHand} />
+        <NextHandButton ready={!!table.readyForNextHand} friend={table.stake.kind === 'friend'} onNextHand={onNextHand} />
       )}
     </View>
   );
