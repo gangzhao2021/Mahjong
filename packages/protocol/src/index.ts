@@ -10,6 +10,9 @@ export type { BanterLevel, QuickPhrase, StickerId };
 
 export const PROTOCOL_VERSION = 3;
 
+/** Bump for material changes to the shared legal documents and consent screen. */
+export const CONSENT_VERSION = '2026-12-29';
+
 /** How strong an AI player is (PRD §4.2). */
 export type AiLevel = 'beginner' | 'intermediate' | 'expert';
 export const AI_LEVELS: readonly AiLevel[] = ['beginner', 'intermediate', 'expert'];
