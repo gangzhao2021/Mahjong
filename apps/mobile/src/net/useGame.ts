@@ -170,6 +170,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
               events: [],
               error: null,
               chat: msg.inGame ? s.chat : [],
+              commitments: msg.inGame ? s.commitments : {},
               lastWallet: null,
               leftReason: null,
               playerId: msg.playerId,
@@ -200,7 +201,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
               chat: mergeChat(s.chat, msg.table.chat, msg.table.gameId !== s.table?.gameId, 0),
               reported: msg.table.gameId !== s.table?.gameId ? [] : s.reported,
               blocked: msg.table.gameId !== s.table?.gameId ? [] : s.blocked,
-              commitments: firstCommitment(s.commitments, msg.table),
+              commitments: firstCommitment(msg.table.gameId === s.table?.gameId ? s.commitments : {}, msg.table),
             }));
             break;
           }
@@ -211,6 +212,7 @@ export function useGame(token: string | null, onUnauthorized: () => void): GameA
               table: null,
               events: [],
               chat: [],
+              commitments: {},
               leftReason: msg.reason === 'minorTimeLimit' || msg.reason === 'guestTrialOver' ? msg.reason : null,
             }));
             break;

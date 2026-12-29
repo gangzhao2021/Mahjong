@@ -115,3 +115,27 @@ it('ignores late account responses and keeps new bindings across stale guest sna
   game.setAccount(guest as NonNullable<GameState['account']>);
   expect(state.account).toBeNull();
 });
+
+it('bounds deal history by game and preserves the first commitment through reconnect and reveal', () => {
+  const socket = { close: vi.fn(), onmessage: (_event: { data: string }) => {} };
+  vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
+  const receive = (message: unknown) => socket.onmessage({ data: JSON.stringify(message) });
+  useGame('test-session', vi.fn());
+  const table = (gameId: string, handIndex: number, commitment: string, seed: string | null = null) =>
+    receive({ type: 'table', events: [], table: { gameId, handIndex, view: { version: 1 }, chat: [], deal: { commitment, seed } } });
+  receive({ type: 'welcome', inGame: false });
+  for (let game = 1; game <= 100; game++) {
+    for (let hand = 0; hand < 4; hand++) table(String(game), hand, 'first');
+  }
+  expect(Object.keys(state.commitments)).toHaveLength(4);
+  receive({ type: 'welcome', inGame: true });
+  table('100', 3, 'changed');
+  table('100', 3, 'changed', 'revealed');
+  expect(state.commitments['100:3']).toBe('first');
+  table('101', 0, 'late', 'revealed');
+  expect(state.commitments).toEqual({});
+  table('101', 1, 'next');
+  receive({ type: 'left' });
+  expect(state.commitments).toEqual({});
+  cleanup();
+});
