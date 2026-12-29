@@ -80,6 +80,7 @@ export class TableTalk {
   private settledVersion: number | null = null;
   private timers = new Set<NodeJS.Timeout>();
   private disposed = false;
+  private generations = new Map<AbortController, { trigger: Turn; seat: Seat }>();
   /** LLM requests still in flight (tests can await them). */
   readonly pending = new Set<Promise<void>>();
 
@@ -107,6 +108,7 @@ export class TableTalk {
     // A queued reaction to the previous settlement should not start a new conversation.
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
+    this.cancelObsolete();
     this.settledVersion = null;
     this.state.llmRequestsThisHand = 0;
     this.discardsSinceLine = 0;
@@ -125,6 +127,7 @@ export class TableTalk {
   onEvents(events: GameEvent[]): void {
     const view = this.deps.viewFor(this.deps.humanSeat);
     if (view.phase === 'ended') this.settledVersion = this.deps.version();
+    this.cancelObsolete();
     const triggers = detectTriggers(events, {
       handIndex: this.deps.handIndex(),
       version: this.deps.version(),
@@ -160,6 +163,7 @@ export class TableTalk {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelObsolete();
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
   }
@@ -244,7 +248,7 @@ export class TableTalk {
       language: this.deps.language,
     });
     if (speaker.memory?.events.length) this.deps.onMemoryUsed?.(speaker.memory.events.map((e) => e.id));
-    const job = this.generate(request)
+    const job = this.generate(request, trigger, plan.seat)
       .then(async (reply) => {
         if (!this.stillRelevant(trigger, plan.seat)) return;
         const line = reply ? normalizeReply(reply, plan.seat) : null;
@@ -270,19 +274,34 @@ export class TableTalk {
     this.pending.add(job);
   }
 
-  // A provider may retry or stall beyond its per-attempt timeout. Only the
-  // first result can enter moderation or trigger a template.
-  private async generate(request: DialogueRequest) {
-    let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), this.deps.llmTimeoutMs ?? 6000);
+  private cancelObsolete(): void {
+    for (const [controller, { trigger, seat }] of this.generations) {
+      if (!this.stillRelevant(trigger, seat)) controller.abort();
+    }
+  }
+
+  // A provider can ignore cancellation. Stop waiting independently, and
+  // check elapsed time in case a result beats an overdue timer callback.
+  private async generate(request: DialogueRequest, trigger: Turn, seat: Seat) {
+    const deadline = Math.min(
+      trigger.startedAt + MAX_LINE_AGE_MS,
+      this.now() + (this.deps.llmTimeoutMs ?? 6000),
+    );
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.generations.set(controller, { trigger, seat });
+    const cancelled = new Promise<null>((resolve) => {
+      signal.addEventListener('abort', () => resolve(null), { once: true });
     });
+    const timer = setTimeout(() => controller.abort(), deadline - this.now());
     try {
-      return await Promise.race([this.deps.llm.generate(request), deadline]);
+      const reply = await Promise.race([this.deps.llm.generate(request, signal), cancelled]);
+      return this.now() < deadline ? reply : null;
     } catch {
       return null;
     } finally {
       clearTimeout(timer);
+      this.generations.delete(controller);
     }
   }
 
@@ -360,6 +379,7 @@ export class TableTalk {
     const full: ChatEntry = { ...entry, id: this.nextId++, at: this.now() };
     this.log.push({ ...full, handIndex: this.deps.handIndex() });
     if (this.log.length > CHAT_LOG_SIZE) this.log.shift();
+    this.cancelObsolete();
     this.deps.emit(full, aiSource);
   }
 

@@ -26,9 +26,9 @@ export class OpenAiCompatibleLlm implements LlmProvider {
     this.options = { ...this.options, routineModel: settings.routineModel, highValueModel: settings.highValueModel };
   }
 
-  async generate(request: DialogueRequest): Promise<DialogueReply | null> {
+  async generate(request: DialogueRequest, signal?: AbortSignal): Promise<DialogueReply | null> {
     const o = this.options;
-    const json = await this.complete(request.tier === 'highValue' ? o.highValueModel : o.routineModel, request.system + JSON_INSTRUCTION, request.user, 200, 0.9, o.timeoutMs);
+    const json = await this.complete(request.tier === 'highValue' ? o.highValueModel : o.routineModel, request.system + JSON_INSTRUCTION, request.user, 200, 0.9, o.timeoutMs, signal);
     const parsed = ReplySchema.safeParse(json);
     return parsed.success ? (parsed.data as DialogueReply) : null;
   }
@@ -41,9 +41,10 @@ export class OpenAiCompatibleLlm implements LlmProvider {
     return parsed.success ? parsed.data : null;
   }
 
-  private async complete(model: string, system: string, user: string, maxTokens: number, temperature: number, timeoutMs: number): Promise<unknown> {
+  private async complete(model: string, system: string, user: string, maxTokens: number, temperature: number, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
     const o = this.options;
     try {
+      const timeout = AbortSignal.timeout(timeoutMs);
       const res = await fetch(`${o.baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${o.apiKey}` },
@@ -57,7 +58,7 @@ export class OpenAiCompatibleLlm implements LlmProvider {
           max_tokens: maxTokens,
           temperature,
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (!res.ok) {
         console.warn(`Dialogue provider HTTP ${res.status}`);
@@ -67,6 +68,7 @@ export class OpenAiCompatibleLlm implements LlmProvider {
       const content = body.choices?.[0]?.message?.content;
       return content ? JSON.parse(content) : null;
     } catch (error) {
+      if (signal?.aborted) return null;
       console.warn('Dialogue provider failed:', error instanceof Error ? error.message : error);
       return null;
     }

@@ -5,7 +5,8 @@ import type { ChatEntry, ServerMessage } from '@mahjong/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { createLlmProvider, loadDialogueConfig } from '../src/dialogueConfig';
 import { AnthropicLlm } from '../src/llm/anthropic';
-import { NoLlm, type LlmProvider } from '../src/llm/provider';
+import { OpenAiCompatibleLlm } from '../src/llm/openaiCompatible';
+import { BudgetedLlm, NoLlm, type LlmProvider } from '../src/llm/provider';
 import { Room } from '../src/room';
 import { MemoryHandLogStore } from '../src/store';
 import { TableTalk } from '../src/talk';
@@ -191,10 +192,12 @@ describe('TableTalk', () => {
   function delayedTable(aiReplyChance = 0, roll = 0.2, llmTimeoutMs = 6000) {
     const { settings, roster } = loadDialogueConfig('global');
     const hand = createHand({ ruleSet: DEFAULT_RULESET, baseScore: 1, seed: 1, dealer: 0 });
+    const signals: (AbortSignal | undefined)[] = [];
     const releases: ((text: string) => void)[] = [];
     const llm: LlmProvider = {
       name: 'delayed',
-      generate: () => new Promise((resolve) => {
+      generate: (_, signal) => new Promise((resolve) => {
+        signals.push(signal);
         releases.push((text) => resolve({ text, target: 'table', sticker: 'none' }));
       }),
     };
@@ -207,8 +210,46 @@ describe('TableTalk', () => {
       rng: () => roll, level: () => 'spicy', nameOf: (s) => `P${s}`, viewFor: (s) => viewFor(hand, s),
       version: () => 0, handIndex: () => 0, emit: () => {},
     });
-    return { talk, releases, lines: () => talk.chatLog.filter((e) => e.kind === 'ai') };
+    return { talk, releases, signals, lines: () => talk.chatLog.filter((e) => e.kind === 'ai') };
   }
+
+  it('rejects a late result even if a busy event loop delays the timeout callback', async () => {
+    vi.useFakeTimers();
+    const { talk, releases, lines } = delayedTable();
+    try {
+      talk.onPlayerChat('Tea?', 1);
+      vi.setSystemTime(Date.now() + 6100);
+      releases[0]('Late tea');
+      await vi.runAllTimersAsync();
+      expect(lines()).toHaveLength(1);
+      expect(lines()[0].text).not.toBe('Late tea');
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops obsolete generation without cancelling another conversation', async () => {
+    vi.useFakeTimers();
+    const { talk, signals, lines } = delayedTable();
+    try {
+      talk.onPlayerChat('Tea?', 1);
+      talk.onPlayerChat('Juice?', 1, 3);
+      talk.onPlayerChat('Coffee?', 1);
+      expect(signals.map((s) => s?.aborted)).toEqual([true, false, false]);
+      await vi.advanceTimersByTimeAsync(6001);
+      expect(signals.every((s) => s?.aborted)).toBe(true);
+      await vi.runAllTimersAsync();
+      expect(lines()).toHaveLength(2);
+      talk.onPlayerChat('Water?', 2);
+      talk.dispose();
+      expect(signals.at(-1)?.aborted).toBe(true);
+      await Promise.all(talk.pending);
+    } finally {
+      talk.dispose();
+      vi.useRealTimers();
+    }
+  });
 
   it('drops superseded requests and queued answers without delaying another player', async () => {
     vi.useFakeTimers();
@@ -501,6 +542,29 @@ describe('TableTalk', () => {
   });
 });
 
+it('forwards cancellation to HTTP without refunding the dispatched request', async () => {
+  const provider = new OpenAiCompatibleLlm({
+    baseUrl: 'https://example.invalid', apiKey: 'test', routineModel: 'a', highValueModel: 'b', timeoutMs: 6000,
+  });
+  const llm = new BudgetedLlm(provider, 1);
+  const request: DialogueRequest = { tier: 'routine', system: 'SYSTEM', user: 'USER' };
+  const controller = new AbortController();
+  const fetchMock = vi.fn((_: string, options: RequestInit) => new Promise<Response>((_, reject) => {
+    options.signal!.addEventListener('abort', () => reject(options.signal!.reason), { once: true });
+  }));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const pending = llm.generate(request, controller.signal);
+    controller.abort();
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(await pending).toBeNull();
+    expect(await llm.generate(request)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe('Claude provider request shape', () => {
   function stubClient(result: unknown) {
     const calls: { params: Record<string, unknown>; options: unknown }[] = [];
@@ -535,7 +599,9 @@ describe('Claude provider request shape', () => {
   it('high-value lines use the larger model at low effort with refusal fallbacks', async () => {
     const { client, calls } = stubClient(ok);
     const llm = new AnthropicLlm({ routine: 'claude-haiku-4-5', highValue: 'claude-opus-5-5' }, 5000, client);
-    await llm.generate(req('highValue'));
+    const { signal } = new AbortController();
+    await llm.generate(req('highValue'), signal);
+    expect(calls[0].options).toEqual({ timeout: 5000, signal });
     const p = calls[0].params;
     expect(p.model).toBe('claude-opus-5-5');
     expect((p.output_config as Record<string, unknown>).effort).toBe('low');
