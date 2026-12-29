@@ -77,30 +77,25 @@ git pull && docker compose up -d --build
 
 停止时服务端会先保存所有进行中的牌局（`stop_grace_period` 为 20 秒），新版本启动后自动恢复；数据库迁移在启动时自动执行。
 
-## 6. 备份
+## 6. 备份与恢复演练
 
-数据都在 PostgreSQL 里（账号、金币、AI 记忆、日志）。每天备份一次：
-
-```bash
-docker compose exec -T db pg_dump -U mahjong mahjong | gzip > backup-$(date +%F).sql.gz
-```
-
-备份文件要加密保存在服务器以外的地方。牌局回放日志在 `serverdata` 卷里，默认保留 180 天，丢了不影响游戏。
-
-用 cron 每天凌晨自动备份并保留 14 天（`crontab -e`，路径换成部署目录）：
-
-```
-30 4 * * * cd /srv/mahjong && docker compose exec -T db pg_dump -U mahjong mahjong | gzip > backups/backup-$(date +\%F).sql.gz && find backups -name 'backup-*.sql.gz' -mtime +14 -delete
-```
-
-**每季度做一次恢复演练**，确认备份真的能用（在另一台机器或临时库上）：
+在部署目录运行以下命令。需要 Docker Compose、pnpm 和 shasum。备份使用 [pg_dump 自定义格式](https://www.postgresql.org/docs/17/app-pgdump.html)，包括账号、流水、战绩、对局检查点和后台配置。只有导出和目录检查成功后，才会发布带时间戳和校验值的目录。
 
 ```bash
-docker compose exec -T db createdb -U mahjong restore_test
-gunzip -c backups/backup-2026-10-01.sql.gz | docker compose exec -T db psql -U mahjong -d restore_test -q
-docker compose exec -T db psql -U mahjong -d restore_test -c 'SELECT count(*) FROM players'
-docker compose exec -T db dropdb -U mahjong restore_test
+snapshot=$(pnpm --silent db:backup) && pnpm db:verify "$snapshot"
 ```
+
+`db:verify` 只读取可信备份。它先比对校验值，再用 [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html) 恢复到无网络、无宿主目录挂载的临时容器，检查账号身份、钱包和流水总和，退出时销毁临时库。默认使用 `postgres:17`，其他版本用 `POSTGRES_IMAGE` 指定与源库匹配的官方镜像。校验值只能发现意外损坏，无法验证来源。
+
+每天凌晨运行备份和恢复演练的 cron 示例（替换目录并配置任务的 PATH）。
+
+```
+30 4 * * * cd /srv/mahjong && export BACKUP_DIR=/srv/private/mahjong-backups && snapshot=$(pnpm --silent db:backup) && pnpm db:verify "$snapshot"
+```
+
+备份含敏感数据。将验证成功的目录加密保存到异地，独立保管 `ID_HASH_SECRET`、`SESSION_SECRET` 和其他部署密钥。将 `serverdata` 卷中的文件日志另行备份。设置失败告警和保留策略，确认异地副本可恢复后再清理旧备份。脚本不会自动删除历史备份或覆盖运行中的库。
+
+实际恢复时先停服，保留事故现场和当前库。验证可信快照后，用相同版本的镜像将 `game.dump` 恢复到新建空库。使用匹配的密钥和服务器版本，验收登录、账单、回放及对局恢复后再切换连接。保留原库作为回退点。
 
 ## 6.1 监控告警
 
@@ -119,6 +114,12 @@ docker compose exec -T db dropdb -U mahjong restore_test
 服务端每 6 小时自动清理过期数据：聊天记录和登录记录默认保留 90 天（国内版至少 180 天，配置更短也不生效），崩溃报告 90 天，牌局回放 180 天。可以用 `RETENTION_*` 变量调整（见 `.env.example`）。国内版玩家注销账号后，聊天和登录记录仍保留到期限结束再删，国际版注销时立即删除。
 
 ## 8. 容量
+
+只在隔离环境运行压测。每桌会创建一个游客账号，测试服 `AUTH_RATE_LIMIT` 需大于同一 IP 在十分钟内的登录总次数。以下示例为健康检查与操作响应设置 500 毫秒的 p99 预算，可按机器调整或省略预算。缺少响应样本、建桌不足、非预期掉线、接口报错或超预算时，脚本会以非零状态退出。
+
+```bash
+pnpm --filter @mahjong/server loadtest --tables 50 --seconds 60 --max-p99-ms 500
+```
 
 在 32 核开发机的 Docker 里压测（`pnpm --filter @mahjong/server loadtest`，机器人按真人节奏打牌）：
 
