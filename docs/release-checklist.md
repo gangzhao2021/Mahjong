@@ -21,7 +21,7 @@
 - [ ] 按 [device-testing.md](device-testing.md) 在 iOS 和 Android 真机上跑完测试清单。
 - [ ] 按 [deploy.md](deploy.md) 部署正式服务端，配好 HTTPS、每日数据库备份，运行 `smoke:deploy` 确认全部通过。
 - [ ] 定正式的应用名和商标。现在的“麻将 / Mahjong”是临时的通用名，商店里不容易被搜到，也不容易注册商标；大陆版申请软著和版号前就要定下来。要改的地方：`app.json`、`apps/mobile/src/strings.ts`（`appTitle`、`brand`、`consent.title`、`inviteText`）、`apps/server/src/invite.ts`、`apps/server/src/legal.ts`。
-- [ ] 换掉占位应用图标和启动图（`apps/mobile/assets`）。
+- [ ] 在 iOS、Android 正式构建中检查五筒图标、圆形和单色遮罩、深浅色冷启动及进入首页时有无白闪。
 
 - [ ] 依照[登录联调说明](device-testing.md#登录联调)在 EAS 设置两版各自的包名和 HTTPS 地址，在对应的服务端环境运行 `pnpm auth:check global --online` 或 `pnpm auth:check china --online`。核对真机的授权回调、绑定和撤销。
 - [ ] 把 `eas.json` 的 `ascAppId` 换成正式值。
