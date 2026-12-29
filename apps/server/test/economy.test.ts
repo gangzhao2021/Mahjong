@@ -1,6 +1,6 @@
 import type { ServerMessage } from '@mahjong/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import { ageOn, loadChinaConfig, minorWindowEnd, parseIdNumber } from '../src/china/compliance';
+import { ageOn, loadChinaConfig, minorWindowEnd, parseIdNumber, warnIfNoHolidays } from '../src/china/compliance';
 import { openDb } from '../src/db/db';
 import { gameDay, loadEconomyConfig, validateEconomy, type EconomyConfig } from '../src/economy/config';
 import { Wallet } from '../src/economy/wallet';
@@ -374,4 +374,18 @@ describe('China compliance (Appendix D)', () => {
     now = new Date('2026-10-22T00:00:00Z'); // 15 days later
     expect((await start()).type).toBe('table');
   });
+});
+
+it('warns about a missing next-year schedule in local time without changing play windows', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const config = { ...loadChinaConfig(), holidays: ['2026-01-01'] };
+  try {
+    warnIfNoHolidays(config, new Date('2026-10-31T15:59:59Z'));
+    expect(warn).not.toHaveBeenCalled();
+    warnIfNoHolidays(config, new Date('2026-10-31T16:00:00Z'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('2027'));
+    expect(config.holidays).toEqual(['2026-01-01']);
+  } finally {
+    warn.mockRestore();
+  }
 });

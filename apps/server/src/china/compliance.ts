@@ -28,9 +28,14 @@ export function loadChinaConfig(): ChinaConfig {
 
 /** Minors get only the weekly windows in a year with no holidays listed. */
 export function warnIfNoHolidays(config: ChinaConfig, now = new Date()): void {
-  const year = local(now, config.utcOffsetHours).date.slice(0, 4);
+  const date = local(now, config.utcOffsetHours).date;
+  const year = date.slice(0, 4);
   if (!config.holidays.some((d) => d.startsWith(year))) {
     console.warn(`No statutory holidays configured for ${year}: minors get only the weekly windows until they are added in the admin dashboard.`);
+  }
+  const next = String(Number(year) + 1);
+  if (date.slice(5, 7) >= '11' && !config.holidays.some((d) => d.startsWith(next))) {
+    console.warn(`Review the ${next} holiday schedule in the admin dashboard before January.`);
   }
 }
 
