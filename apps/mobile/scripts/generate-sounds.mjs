@@ -17,6 +17,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const feedbackOnly = process.argv.includes('--feedback-only');
 let RATE = 44100;
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../assets/sounds');
 
@@ -212,6 +213,8 @@ function plucks(buf, notes) {
 }
 
 function writeWav(name, buf, peak = 0.85, endFade = 0.005) {
+  // Preserve the shared noise sequence for full and partial renders alike.
+  if (feedbackOnly && !/^(draw[123]|discard[123]|pong|tap|tick)$/.test(name)) return;
   const max = buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
   // Fade the last few milliseconds so the file never ends on a click.
   const fade = Math.min(buf.length, Math.floor(endFade * RATE));
@@ -239,28 +242,35 @@ mkdirSync(OUT, { recursive: true });
 
 // Drawing a tile: it slides off the wall and taps against the hand.
 for (let v = 1; v <= 3; v++) {
-  const b = buffer(0.12);
-  slide(b, { dur: rand(0.045, 0.06), gain: 0.08 });
-  hit(b, { start: rand(0.04, 0.05), gain: 0.5, pitch: rand(1250, 1450), thump: 0, bright: 0.6 });
-  writeWav(`draw${v}`, b, 0.45);
+  const b = buffer(0.085);
+  slide(b, { dur: rand(0.045, 0.06), gain: 0.055 });
+  // Bring the felt stroke forward without changing the noise sequence.
+  const trim = Math.floor(0.009 * RATE);
+  b.copyWithin(0, trim);
+  for (let i = 0; i < 0.002 * RATE; i++) b[i] *= i / (0.002 * RATE);
+  hit(b, { start: rand(0.010, 0.014), gain: 0.5, pitch: rand(1220, 1380), thump: 0.12, bright: 0.48 });
+  writeWav(`draw${v}`, b, 0.4);
 }
 // Discard: the tile is set down on the felt — a firm clack and a thump.
 for (let v = 1; v <= 3; v++) {
-  const b = buffer(0.2);
-  const pitch = rand(950, 1150);
+  const b = buffer(0.105);
+  const pitch = rand(920, 1100);
   slide(b, { dur: 0.02, gain: 0.04 });
-  hit(b, { start: 0.012, gain: 1, pitch, thump: 0.7 });
-  writeWav(`discard${v}`, b, 0.8);
+  hit(b, { start: 0.005, gain: 1, pitch, thump: 0.8, bright: 0.76 });
+  // The far edge settles a moment later. Work backwards to avoid recursive echoes.
+  const delay = Math.round(RATE * (0.018 + v * 0.002));
+  for (let i = b.length - 1; i >= delay; i--) b[i] += 0.14 * b[i - delay];
+  writeWav(`discard${v}`, b, 0.68);
 }
 // Pong: three tiles laid down quickly, clacking against each other.
 {
-  const b = buffer(0.32);
-  let t = 0.005;
+  const b = buffer(0.19);
+  let t = 0.003;
   for (let i = 0; i < 3; i++) {
     hit(b, { start: t, gain: rand(0.75, 1), pitch: rand(1000, 1300), thump: 0.45 });
-    t += rand(0.055, 0.075);
+    t += rand(0.046, 0.06);
   }
-  writeWav('pong', b, 0.85);
+  writeWav('pong', b, 0.74);
 }
 // Kong: four tiles, set down harder, the last one squared up against the rest. Finished below as
 // 刮风 (exposed kong, wind) and 下雨 (concealed kong, rain), as every Sichuan table calls them.
@@ -299,8 +309,8 @@ let kongClacks;
 // UI tap: a light wooden tick.
 {
   const b = buffer(0.04);
-  hit(b, { gain: 0.5, pitch: 900, thump: 0, bright: 0.3 });
-  writeWav('tap', b, 0.35);
+  hit(b, { gain: 0.5, start: 0.0005, pitch: 825, thump: 0.14, bright: 0.22 });
+  writeWav('tap', b, 0.27);
 }
 // An AI character speaks: a gentle pop.
 {
@@ -311,7 +321,7 @@ let kongClacks;
   writeWav('chat', b, 0.45);
 }
 // Background music: a calm 16-bar pentatonic loop (seamless: ends on the bar line).
-{
+if (!feedbackOnly) {
   RATE = 22050;
   const bpm = 84;
   const beat = 60 / bpm;
@@ -352,9 +362,10 @@ RATE = 44100;
 // Time running out: a woodblock tick.
 {
   const b = buffer(0.06);
-  hit(b, { gain: 1, pitch: 1500, thump: 0, bright: 0.4 });
-  writeWav('tick', b, 0.45);
+  hit(b, { gain: 1, start: 0.0005, pitch: 1390, thump: 0.06, bright: 0.3 });
+  writeWav('tick', b, 0.36);
 }
+if (feedbackOnly) process.exit(0);
 // 听牌: you are ready — a gentle two-note rise.
 {
   const b = buffer(0.8);
