@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { exchangeWechatCode, LoginError, verifyAppleIdToken, type SmsSender } from '../src/accounts/providers';
@@ -67,6 +68,53 @@ describe('linking a guest to Apple / Google (PRD §19)', () => {
 });
 
 describe('phone login (China build)', () => {
+  it('keeps an in-flight legacy challenge usable and writes only keyed identifiers on resend', async () => {
+    const sms = new CapturingSms();
+    let time = Date.now();
+    const server = await startServer(undefined, { region: 'china', sms, now: () => new Date(time) });
+    const { db } = server.services;
+    const phone = '13800138004';
+    const legacy = (code: string) => createHash('sha256').update(`${phone}:${code}`).digest('hex');
+    await db.query('INSERT INTO sms_codes (phone, code_hash, expires_at, sent_at) VALUES ($1,$2,$3,$4)',
+      [phone, legacy('000001'), new Date(time + 300000), new Date(time)]);
+    const send = () => api(server, 'POST', '/auth/sms/send', { phone });
+    const login = (code: string) => api(server, 'POST', '/auth/phone', { phone: '+86' + phone, code });
+    expect((await send()).status).toBe(429);
+    const first = await login('000001');
+    expect(first.status).toBe(200);
+    expect((await login('000001')).status).toBe(400);
+    time += 60000;
+    expect((await send()).status).toBe(200);
+    const rows = await db.query<{ phone: string; code_hash: string }>('SELECT phone, code_hash FROM sms_codes');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].phone).toMatch(/^[a-f0-9]{64}$/);
+    expect(rows[0].code_hash).not.toEqual(legacy(sms.sent[0].code));
+    expect((await login(sms.sent[0].code)).body.account.playerId).toBe(first.body.account.playerId);
+  });
+
+  it('limits sends across numbers without blocking sign-in and reopens after the window', async () => {
+    const sms = new CapturingSms();
+    let time = Date.now();
+    const server = await startServer(undefined, { region: 'china', sms, now: () => new Date(time) });
+    const send = (n: number) => api(server, 'POST', '/auth/sms/send', { phone: '13800138' + (100 + n) });
+    for (let i = 0; i < 10; i++) expect((await send(i)).status).toBe(200);
+    expect(await send(10)).toMatchObject({ status: 429, body: { error: 'rateLimited', retryAfterMs: 600000 } });
+    expect(sms.sent).toHaveLength(10);
+    expect((await api(server, 'POST', '/auth/phone', sms.sent[0])).status).toBe(200);
+    time += 600000;
+    expect((await send(10)).status).toBe(200);
+  });
+
+  it('limits linking per account before contacting the verifier', async () => {
+    const server = await startServer();
+    const a = await guestLogin(server, 'link-limit-first');
+    const b = await guestLogin(server, 'link-limit-second');
+    const link = (token: string) => api(server, 'POST', '/account/link/google', { idToken: token === a ? 'first' : 'second' }, token);
+    for (let i = 0; i < 30; i++) expect((await link(a)).status).toBe(200);
+    expect((await link(a)).status).toBe(429);
+    expect((await link(b)).status).toBe(200);
+  });
+
   it('rolls back failed resends and enforces expiry and attempt limits at the boundary', async () => {
     let time = Date.now();
     const sms = new CapturingSms();
