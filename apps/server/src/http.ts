@@ -178,17 +178,23 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     return reply.type('text/html; charset=utf-8').send(invitePage(code, process.env.WEB_CLIENT_URL ?? null, s.region === 'china' ? 'zh' : lang));
   });
 
-  // Sign-in attempts per IP per 10 minutes: stops scripted account creation (each new account gets coins).
+  // Separate budgets so SMS retries cannot lock a player out of other sign-in methods.
   const authLimit = Number(process.env.AUTH_RATE_LIMIT) || 30;
-  const authAttempts = new Map<string, number[]>();
+  const attempts = new Map<string, number[]>();
+  function checkAttempts(key: string, limit: number) {
+    const now = s.now().getTime();
+    const windowMs = 600_000;
+    const recent = (attempts.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= limit) throw new HttpError(429, 'rateLimited', { retryAfterMs: recent[0] + windowMs - now });
+    recent.push(now);
+    attempts.delete(key);
+    attempts.set(key, recent);
+    if (attempts.size > 50_000) attempts.delete(attempts.keys().next().value!);
+  }
+
   app.post('/auth/:method', async (req) => {
     const { method } = req.params as { method: string };
-    const now = Date.now();
-    const recent = (authAttempts.get(req.ip) ?? []).filter((t) => now - t < 600_000);
-    if (recent.length >= authLimit) throw new HttpError(429, 'rateLimited');
-    recent.push(now);
-    authAttempts.set(req.ip, recent);
-    if (authAttempts.size > 50_000) authAttempts.clear(); // bound memory under a flood
+    checkAttempts('login:' + req.ip, authLimit);
     const identity = await resolveIdentity(method, body(req));
     const english = s.region === 'global' && (body(req) as { locale?: string }).locale === 'en';
     const { player, token } = await s.accounts.login(identity, english);
@@ -198,6 +204,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
 
   app.post('/auth/sms/send', async (req) => {
     if (!loginMethods(s.region).includes('phone')) throw new HttpError(400, 'methodUnavailable');
+    checkAttempts('sms:' + req.ip, 10);
     return { ok: true, ...await s.sms.send(body(req).phone) };
   });
 
@@ -237,6 +244,7 @@ export function buildHttp(s: Services, lobby: Lobby, moderator: Moderator, optio
     const player = await requirePlayer(req);
     const { method } = req.params as { method: string };
     if (method === 'guest') throw new HttpError(400, 'methodUnavailable');
+    checkAttempts('link:' + player.id, authLimit);
     const identity = await resolveIdentity(method, body(req));
     const result = await s.accounts.link(player.id, identity);
     if (result.status === 'providerInUse') throw new HttpError(409, 'providerInUse');

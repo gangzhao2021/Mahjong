@@ -69,6 +69,7 @@ export function createServices(o: ServiceOptions): Services {
   const now = o.now ?? (() => new Date());
   const economy = o.economy ?? loadEconomyConfig();
   const wallet = new Wallet(o.db);
+  const idHashSecret = requiredSecret(env, 'ID_HASH_SECRET', o.dataDir, 'id-hash-secret');
   const tokens = new SessionTokens(requiredSecret(env, 'SESSION_SECRET', o.dataDir, 'session-secret'), () => now().getTime());
   const list = (v?: string) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const appleKeys =
@@ -94,7 +95,7 @@ export function createServices(o: ServiceOptions): Services {
     achievements: new Achievements(o.db, wallet),
     ranks: new Ranks(o.db),
     crashes: new CrashReports(o.db, () => now().getTime()),
-    sms: new SmsCodes(o.db, o.sms ?? vendorSms ?? new ConsoleSmsSender(), () => now().getTime()),
+    sms: new SmsCodes(o.db, o.sms ?? vendorSms ?? new ConsoleSmsSender(), idHashSecret, () => now().getTime()),
     realName: o.realName ?? vendorRealName ?? new DevRealNameVerifier(),
     economy,
     china: loadChinaConfig(),
@@ -103,7 +104,7 @@ export function createServices(o: ServiceOptions): Services {
       googleClientIds: list(env.GOOGLE_CLIENT_IDS),
       wechat: env.WECHAT_APP_ID && env.WECHAT_APP_SECRET ? { appId: env.WECHAT_APP_ID, secret: env.WECHAT_APP_SECRET } : null,
       apple: appleKeys,
-      idHashSecret: requiredSecret(env, 'ID_HASH_SECRET', o.dataDir, 'id-hash-secret'),
+      idHashSecret,
     },
     now,
   };
