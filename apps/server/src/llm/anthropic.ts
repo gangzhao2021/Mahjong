@@ -52,7 +52,7 @@ export class AnthropicLlm implements LlmProvider {
     }
   }
 
-  async generate(request: DialogueRequest): Promise<DialogueReply | null> {
+  async generate(request: DialogueRequest, signal?: AbortSignal): Promise<DialogueReply | null> {
     if (this.disabled) return null;
     const model = request.tier === 'highValue' ? this.models.highValue : this.models.routine;
     const modern = MODERN_MODEL.test(model);
@@ -71,12 +71,12 @@ export class AnthropicLlm implements LlmProvider {
           // On a safety decline, let the API re-run the request on a suitable fallback model.
           ...(modern ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
         },
-        { timeout: this.timeoutMs },
+        { timeout: this.timeoutMs, signal },
       );
       if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return null;
       return (response.parsed_output as DialogueReply | null) ?? null;
     } catch (error) {
-      this.handleError(error);
+      if (!signal?.aborted) this.handleError(error);
       return null;
     }
   }

@@ -9,7 +9,7 @@ import { STICKER_IDS } from '@mahjong/dialogue';
 
 export interface LlmProvider {
   readonly name: string;
-  generate(request: DialogueRequest): Promise<DialogueReply | null>;
+  generate(request: DialogueRequest, signal?: AbortSignal): Promise<DialogueReply | null>;
   /** Once per game: rewrite memory summaries and the player profile (Appendix B.2). */
   summarizeMemory?(request: MemorySummaryRequest): Promise<MemorySummaryReply | null>;
   /** Admin changes applied at runtime (PRD §35). */
@@ -62,7 +62,7 @@ export class BudgetedLlm implements LlmProvider {
     return this.inner.name;
   }
 
-  async generate(request: DialogueRequest): Promise<DialogueReply | null> {
+  async generate(request: DialogueRequest, signal?: AbortSignal): Promise<DialogueReply | null> {
     const day = this.today();
     if (day !== this.day) {
       this.day = day;
@@ -70,7 +70,7 @@ export class BudgetedLlm implements LlmProvider {
     }
     if (this.used >= this.dailyCap) return null;
     this.used++;
-    return this.inner.generate(request);
+    return this.inner.generate(request, signal);
   }
 
   configure(settings: LlmSettings): void {
