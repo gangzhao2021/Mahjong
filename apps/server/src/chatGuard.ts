@@ -13,6 +13,7 @@ interface PlayerChatState {
 
 export class ChatGuard {
   private players = new Map<string, PlayerChatState>();
+  private nextSweep = 0;
 
   constructor(
     private readonly limits: ChatLimits,
@@ -20,6 +21,18 @@ export class ChatGuard {
   ) {}
 
   private state(playerId: string): PlayerChatState {
+    // Keep enforcement across reconnects. Sweep on activity instead of holding
+    // one timer per player or retaining every player for the server's lifetime.
+    const now = this.now();
+    if (now >= this.nextSweep) {
+      this.nextSweep = now + 60_000;
+      for (const [id, state] of this.players) {
+        if (state.suspendedUntil > now) continue;
+        if ((state.sent.at(-1) ?? -Infinity) > now - 60_000) continue;
+        if ((state.violations.at(-1) ?? -Infinity) > now - this.limits.violationWindowMs) continue;
+        this.players.delete(id);
+      }
+    }
     let s = this.players.get(playerId);
     if (!s) this.players.set(playerId, (s = { sent: [], violations: [], suspendedUntil: 0 }));
     return s;
