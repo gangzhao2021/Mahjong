@@ -10,3 +10,9 @@ apps/server/data-china
 .claude
 *.md
 !README.md
+backups/
+*.dump
+**/.env.*
+**/*.p8
+**/*.jks
+**/*.p12

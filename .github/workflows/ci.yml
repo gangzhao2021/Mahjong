@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v5
 
       # Version comes from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v5
         with:
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v5
         with:
@@ -73,6 +73,16 @@ jobs:
 
       - name: Check the deployment
         run: pnpm --filter @mahjong/server smoke:deploy --restart "docker compose restart server"
+
+      - name: Exercise concurrent tables before taking a snapshot
+        run: pnpm --filter @mahjong/server loadtest --tables 4 --seconds 10
+
+      - name: Restore a backup in an isolated PostgreSQL container
+        run: |
+          snapshot=$(BACKUP_DIR="$RUNNER_TEMP/backups" pnpm --silent db:backup)
+          pnpm db:verify "$snapshot"
+          printf 'corrupt' >> "$snapshot/game.dump"
+          if pnpm db:verify "$snapshot"; then exit 1; fi
 
       - name: Server logs
         if: failure()

@@ -6,3 +6,7 @@ web-build/
 apps/server/data/
 apps/server/data-china/
 .env
+backups/
+*.dump
+.env.*
+!.env.example
