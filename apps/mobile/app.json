@@ -29,7 +29,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#1F6B47",
+        "backgroundColor": "#123E32",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -45,6 +45,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#123E32",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 184,
+          "resizeMode": "contain"
+        }
+      ],
       "expo-secure-store",
       "expo-apple-authentication",
       [
