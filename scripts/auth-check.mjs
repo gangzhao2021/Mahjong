@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import build from '../apps/mobile/auth-build.js';
 import app from '../apps/mobile/app.json' with { type: 'json' };
 
-function readEnv(path) {
+export function readEnv(path) {
   try {
     return parseEnv(readFileSync(new URL(path, import.meta.url), 'utf8'));
   } catch (error) {

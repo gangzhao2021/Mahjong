@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { checkAuth, checkEndpoint } from './auth-check.mjs';
+import { releaseIssues } from './release-check.mjs';
 import withAuth from '../apps/mobile/auth-autolinking.js';
 import profiles from '../apps/mobile/eas.json';
 
@@ -91,4 +92,35 @@ it('probes only the public configuration and flags a missing provider or a misma
   expect(await checkEndpoint(config, request)).toEqual(['Unexpected /config loginMethods']);
   expect(await checkEndpoint(config, request)).toEqual(['Unexpected /config region']);
   expect(await checkEndpoint(config, request)).toEqual(['GET /config unavailable or invalid']);
+});
+
+const release = {
+  mobile, server: { ...server, POSTGRES_PASSWORD: 'test', ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD_HASH: 'scrypt$32768$8$1$salt$hash', ADMIN_TOTP_SECRET: 'otp', ADMIN_IP_ALLOWLIST: '127.0.0.1', LLM_PROVIDER: 'none' },
+  submit: { ios: { ascAppId: '1234' } }, legal: 'Reviewed document', holidays: [], now: new Date('2026-12-15'),
+};
+
+it('checks production placeholders and accidental public secrets without printing values', () => {
+  expect(releaseIssues(release)).toEqual([]);
+  const errors = releaseIssues({ ...release, submit: undefined, legal: '[DRAFT]',
+    server: { ...release.server, POSTGRES_PASSWORD: 'change-me', ADMIN_IP_ALLOWLIST: '', ID_HASH_SECRET: server.SESSION_SECRET },
+    mobile: { ...mobile, EXPO_PUBLIC_WECHAT_APP_SECRET: 'private-value' } }).join(' ');
+  for (const key of ['ascAppId', 'Legal', 'POSTGRES_PASSWORD', 'ADMIN_IP_ALLOWLIST', 'ID_HASH_SECRET', 'EXPO_PUBLIC_']) {
+    expect(errors).toContain(key);
+  }
+  expect(errors).not.toContain('private-value');
+});
+
+it('checks China vendors, filings and the next calendar year in November and December', () => {
+  const china = { ...release, server: { ...release.server, ...chinaServer },
+    mobile: { ...mobile, EXPO_PUBLIC_REGION: 'china' }, holidays: ['2026-01-01'] };
+  const errors = releaseIssues(china).join(' ');
+  for (const key of ['NPPA_APP_ID', 'EXPO_PUBLIC_ICP', 'EXPO_PUBLIC_APP_FILING', 'MODERATION_PROVIDER', '2027']) {
+    expect(errors).toContain(key);
+  }
+  expect(releaseIssues({ ...china, now: new Date('2026-10-31T15:59:59Z') }).join(' ')).not.toContain('2027');
+  expect(releaseIssues({ ...china, holidays: [...china.holidays, '2027-01-01'],
+    mobile: { ...china.mobile, EXPO_PUBLIC_ICP: 'icp', EXPO_PUBLIC_APP_FILING: 'app', EXPO_PUBLIC_AGE_RATING: '16+' },
+    server: { ...china.server, NPPA_APP_ID: 'id', NPPA_BIZ_ID: 'biz', NPPA_SECRET_KEY: 'key', MODERATION_PROVIDER: 'aliyun' },
+  })).toEqual([]);
 });
