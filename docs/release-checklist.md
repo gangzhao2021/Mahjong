@@ -25,7 +25,7 @@
 
 - [ ] 依照[登录联调说明](device-testing.md#登录联调)在 EAS 设置两版各自的包名和 HTTPS 地址，在对应的服务端环境运行 `pnpm auth:check global --online` 或 `pnpm auth:check china --online`。核对真机的授权回调、绑定和撤销。
 - [ ] 把 `eas.json` 的 `ascAppId` 换成正式值。
-- [ ] 用录制或授权的音效和音乐替换 `apps/mobile/assets/sounds`（现在是程序合成的占位声音）。
+- [ ] 真机试听摸牌、出牌、碰、按钮和倒计时反馈（单独生成用 `node apps/mobile/scripts/generate-sounds.mjs --feedback-only`）。确认其余合成音效和背景音乐是否采用，替换时保留录制或授权凭证。
 - [ ] 请法务审核 `/legal/privacy`、`/legal/terms`、`/legal/sdks`（`apps/server/src/legal.ts`），补全运营主体和联系方式，去掉“草案”标记。政策有实质变化时，修改 `packages/protocol/src/index.ts` 里的 `CONSENT_VERSION`，让玩家重新同意。
 - [ ] 请法务确认完整出生日期、证件号哈希、监护人同意记录及去标识化流水的保留范围与期限。
 - [ ] 在旧版本升级的真机上确认重新展示同意页，核对好友房真人同桌和聊天可见范围。
