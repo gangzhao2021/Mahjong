@@ -587,7 +587,7 @@ const zh = {
   coinLabel: '游戏金币',
   consent: {
     title: '欢迎来玩麻将',
-    body: '在开始之前，请阅读《用户协议》和《隐私政策》。我们会收集账号标识、游戏记录和聊天内容来提供游戏服务；牌桌上的 AI 角色由大模型生成对话。我们不出售你的个人信息，不做跨应用追踪。',
+    body: '请先阅读《用户协议》和《隐私政策》。我们会处理账号标识、游戏记录和聊天内容。好友房可有真人同桌。聊天可能发给 AI 服务生成回复，请勿发送隐私信息。我们不出售个人信息，也不跨应用追踪。',
     agree: '同意并继续',
     decline: '不同意',
     declined: '不同意的话无法登录和保存进度。你仍然可以离线学习新手教程，或者重新阅读后再决定。',
@@ -1151,7 +1151,7 @@ Tap to join: ${url}`,
   coinLabel: 'Game coins',
   consent: {
     title: 'Welcome to Mahjong',
-    body: 'Before you start, please read the Terms of Service and Privacy Policy. We collect account identifiers, game records and chat messages to run the game; the AI players at the table talk using a large language model. We never sell your personal information and do not track you across apps.',
+    body: 'Please read the Terms of Service and Privacy Policy. We use account IDs, game records and chat to run Mahjong. Friends can join your table. An AI service may use chat to generate replies. Keep personal details out of chat. We never sell your data or track you across apps.',
     agree: 'Agree and continue',
     decline: 'Decline',
     declined: "Without agreeing you can't sign in or save progress. You can still take the offline tutorial, or read the documents again and decide.",

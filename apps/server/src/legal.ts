@@ -4,11 +4,10 @@
  * listings can link to them. These are engineering drafts — they MUST be
  * reviewed by legal counsel and completed with the operator's details before release.
  */
+import { CONSENT_VERSION } from '@mahjong/protocol';
 import type { Region } from './dialogueConfig';
 
 export type LegalPage = 'privacy' | 'terms' | 'sdks';
-
-const UPDATED = '2026-10-07';
 
 const DRAFT_BANNER = '<p class="draft">【草案】本文件由开发团队起草，正式上线前须经法务审核并补全运营主体、联系方式等信息。</p>';
 
@@ -69,7 +68,7 @@ th{background:var(--soft)}td:first-child{font-weight:700}
   td:not(:first-child)::before{content:attr(data-label);font-weight:650;color:var(--muted)}
 }
 </style></head><body><header id="top"><nav aria-label="${en ? 'Documents' : '协议与政策'}">${nav}</nav></header>
-<main><h1>${title}</h1><p class="muted">${en ? 'Last updated: ' : '更新日期：'}${UPDATED}</p>
+<main><h1>${title}</h1><p class="muted">${en ? 'Last updated: ' : '更新日期：'}${CONSENT_VERSION}</p>
 ${en ? DRAFT_BANNER_EN : DRAFT_BANNER}${contents}${article}
 <footer><a href="#top">${en ? 'Back to top' : '回到顶部'} ↑</a></footer></main></body></html>`;
 }
@@ -77,16 +76,17 @@ ${en ? DRAFT_BANNER_EN : DRAFT_BANNER}${contents}${article}
 const SDKS: Record<Region, { name: string; purpose: string; data: string }[]> = {
   global: [
     { name: 'Expo / React Native', purpose: '应用运行框架', data: '不单独收集个人信息' },
-    { name: 'Sign in with Apple', purpose: 'Apple 账号登录（可选）', data: 'Apple 提供的匿名用户标识、（可选）邮箱' },
+    { name: 'Sign in with Apple', purpose: 'Apple 账号登录（可选）', data: 'Apple 用户标识、授权凭证' },
     { name: 'Google Sign-In', purpose: 'Google 账号登录（可选）', data: 'Google 用户标识、邮箱' },
-    { name: 'Anthropic Claude API（服务端调用）', purpose: '生成 AI 角色的对话', data: '牌局事件、昵称、聊天文字；不含设备标识、邮箱' },
+    { name: 'Anthropic Claude API（服务端调用）', purpose: '生成 AI 角色的对话', data: '牌局事件、昵称、聊天文字、对局记忆摘要' },
   ],
   china: [
     { name: 'Expo / React Native', purpose: '应用运行框架', data: '不单独收集个人信息' },
+    { name: 'Sign in with Apple', purpose: 'Apple 账号登录（可选）', data: 'Apple 用户标识、授权凭证' },
     { name: '微信开放平台 SDK', purpose: '微信登录（可选）', data: '微信 OpenID / UnionID' },
     { name: '短信服务（服务端调用）', purpose: '发送登录验证码', data: '手机号' },
     { name: '国家网络游戏防沉迷实名认证系统（服务端调用）', purpose: '实名认证', data: '姓名、身份证号（仅用于认证，不保存原文）' },
-    { name: '已备案的国产大模型服务（服务端调用）', purpose: '生成 AI 角色的对话', data: '牌局事件、昵称、聊天文字；不含身份信息' },
+    { name: '国内大模型服务（服务端调用）', purpose: '生成 AI 角色的对话', data: '牌局事件、昵称、聊天文字、对局记忆摘要' },
     { name: '内容安全服务（服务端调用）', purpose: '聊天和昵称内容审核', data: '聊天文字、昵称' },
   ],
 };
@@ -98,22 +98,22 @@ function privacy(region: Region): string {
     `<p>本政策说明《麻将》（以下简称"本游戏"）如何收集、使用、存储和保护你的个人信息。本游戏不包含任何真实货币交易，金币仅用于游戏内娱乐，不能购买、兑换或转让。</p>
 <h2>1. 我们收集的信息</h2>
 <ul>
-<li><b>账号信息：</b>${china ? '手机号、微信或 Apple 账号标识' : 'Apple 或 Google 账号标识、邮箱（如由对方提供）'}；游客登录时为设备上随机生成的标识（不是设备硬件标识）。</li>
-${china ? '<li><b>实名认证信息：</b>姓名和身份证号仅用于通过国家防沉迷实名认证系统核验，我们只保存核验结果和出生年份（用于未成年人保护），不保存身份证号原文。</li>' : ''}
+<li><b>账号信息：</b>${china ? '用于收取验证码的手机号、微信 OpenID 和可能提供的 UnionID，或 Apple 账号标识' : 'Apple 或 Google 账号标识、邮箱（如由对方提供）'}。游客登录使用设备上随机生成的标识。我们记录登录时间和 IP 地址，使用 Apple 登录时可能保存用于撤销授权的令牌。</li>
+${china ? '<li><b>实名认证信息：</b>我们将姓名和身份证号提交给实名认证系统核验。为判断年龄和实施未成年人保护措施，我们会保存核验结果、完整出生日期（年、月、日）和身份证号的带密钥哈希值。我们不保存姓名和身份证号原文。</li>' : ''}
 <li><b>游戏数据：</b>牌局记录、金币变动、游戏时长、偏好设置。</li>
-<li><b>聊天内容：</b>你在牌桌上输入的文字，用于显示给 AI 角色、内容审核和举报处理。</li>
+<li><b>聊天内容：</b>同桌玩家可以看到你发出的消息。聊天内容也用于 AI 对话、内容审核和举报处理，请勿发送个人隐私信息。</li>
 <li><b>AI 记忆：</b>AI 角色会记住与你的对局经历（例如一次精彩的胡牌），用于后续对局中的对话。你可以注销账号删除全部记忆。</li>
 <li><b>崩溃与诊断信息：</b>应用出错时的错误信息、系统平台和应用版本，用于修复问题。</li>
 </ul>
 <h2>2. AI 对话</h2>
-<p>牌桌上的 AI 角色由${china ? '已完成生成式人工智能服务备案的国产大模型' : '第三方大模型服务'}生成对话。发送给模型的内容仅包括牌局事件、昵称和聊天文字，不包含${china ? '手机号、身份信息' : '邮箱'}或设备标识。AI 生成的内容会标注为 AI。</p>
+<p>AI 角色可以使用预设台词。启用大模型服务时，我们可能将牌局事件、昵称、聊天文字和对局记忆摘要发给模型生成回复。AI 生成的内容会标注为 AI。</p>
 <h2>3. 信息的使用和共享</h2>
 <p>我们仅为提供游戏服务、保障账号安全、内容审核、遵守法律法规而使用上述信息。我们不出售你的个人信息，不进行跨应用追踪，不投放个性化广告。第三方 SDK 和服务见<a href="/legal/sdks">第三方 SDK 清单</a>。</p>
 <h2>4. 存储和保留</h2>
 <p>${china ? '你的个人信息存储在中华人民共和国境内的服务器上。按照网络安全法律要求，登录日志和聊天记录至少保留 6 个月后删除。' : '登录和聊天日志在必要期限后删除。'}</p>
 <h2>5. 你的权利</h2>
-<p>你可以在"账号"页面修改昵称、调整设置，并可随时<b>注销账号</b>。注销后，我们会删除你的账号、金币记录和 AI 记忆，法律要求保留的记录仅在规定期限内保存后删除。</p>
-${china ? '<h2>6. 未成年人保护</h2><p>未成年人只能在法规允许的时段游戏。不满 14 周岁的用户须由监护人完成实名认证并同意后才能使用；我们只保存监护人身份证号的不可逆摘要。</p>' : '<h2>6. 儿童</h2><p>本游戏不面向 13 岁以下儿童。</p>'}
+<p>你可以在"账号"页面修改昵称、调整设置，并可随时<b>注销账号</b>。注销后，我们会删除账号资料、钱包和 AI 记忆。为核对账目，金币流水会去除原玩家标识和附加信息后保留。需要依法保留的记录在规定期限后删除。</p>
+${china ? '<h2>6. 未成年人保护</h2><p>未成年人只能在法规允许的时段游戏。不满 14 周岁的用户须由监护人完成实名认证并同意后才能使用；我们会保存监护人同意时间和监护人身份证号的带密钥哈希值。</p>' : '<h2>6. 儿童</h2><p>本游戏不面向 13 岁以下儿童。</p>'}
 <h2>7. 联系我们</h2>
 <p>运营主体：【待补充】　联系邮箱：【待补充】</p>`,
   );
@@ -123,7 +123,7 @@ function terms(region: Region): string {
   const china = region === 'china';
   return page(
     'terms',
-    `<h2>1. 服务内容</h2><p>本游戏提供麻将（四川血战到底玩法）单机/AI 对局娱乐服务。牌桌上的其他玩家均为 AI 角色。</p>
+    `<h2>1. 服务内容</h2><p>本游戏提供麻将对局，目前支持四川血战到底玩法。你可以与 AI 角色对局，也可以在好友房与真人玩家同桌。其他玩家可以看到你的昵称、头像和发出的聊天消息。</p>
 <h2>2. 虚拟金币</h2><p>金币是游戏内的娱乐积分，免费获得，<b>不能用真实货币购买，不能兑换现金或任何物品，不能在玩家之间转让</b>。我们可能调整金币规则，注销账号后金币一并清除。</p>
 <h2>3. 行为规范</h2><p>你不得在聊天中发布违法、色情、暴力、侮辱、骚扰或侵犯他人权益的内容。违反规范的，我们可能拦截消息、限制聊天或封禁账号。</p>
 <h2>4. AI 生成内容</h2><p>AI 角色的发言由人工智能生成，仅供娱乐，不代表我们的观点。如遇不当内容，可长按对话气泡举报。</p>
@@ -144,9 +144,9 @@ function sdks(region: Region, en = false): string {
 
 const SDKS_EN = [
   { name: 'Expo / React Native', purpose: 'App framework', data: 'No personal data collected on its own' },
-  { name: 'Sign in with Apple', purpose: 'Apple sign-in (optional)', data: 'Anonymous Apple user ID, email (optional)' },
+  { name: 'Sign in with Apple', purpose: 'Apple sign-in (optional)', data: 'Apple user ID and authorization credentials' },
   { name: 'Google Sign-In', purpose: 'Google sign-in (optional)', data: 'Google user ID, email' },
-  { name: 'Anthropic Claude API (called by our server)', purpose: 'Generates what the AI players say', data: 'Game events, nicknames, chat text; no device IDs or emails' },
+  { name: 'Anthropic Claude API (called by our server)', purpose: 'Generates what the AI players say', data: 'Game events, nicknames, chat and summaries of past games' },
 ];
 
 function privacyEn(): string {
@@ -155,20 +155,20 @@ function privacyEn(): string {
     `<p>This policy explains how Mahjong ("the game") collects, uses, stores and protects your personal information. The game involves no real money: coins are for entertainment only and cannot be bought, exchanged or transferred.</p>
 <h2>1. What we collect</h2>
 <ul>
-<li><b>Account:</b> your Apple or Google account ID and email (if provided); for guests, a random ID generated on your device (not a hardware identifier).</li>
+<li><b>Account:</b> your Apple or Google account ID and email (if provided), or a random ID generated on your device for guest play. We log sign-in times and IP addresses. We may store a token to revoke Apple authorization when you delete your account.</li>
 <li><b>Game data:</b> game records, coin changes, play time, settings.</li>
-<li><b>Chat:</b> what you type at the table, shown to the AI players and used for moderation and reports.</li>
+<li><b>Chat:</b> other players at your table can see your messages. We also use chat for AI replies, moderation and reports. Avoid sharing personal details.</li>
 <li><b>AI memory:</b> the AI players remember games with you (for example a great win) and may mention them later. Deleting your account deletes all memories.</li>
 <li><b>Crash diagnostics:</b> error messages, platform and app version when the app fails, used to fix problems.</li>
 </ul>
 <h2>2. AI conversation</h2>
-<p>What the AI players say is generated by a third-party large language model. We send it only game events, nicknames and chat text — never your email or device identifiers. AI-generated content is labelled as AI.</p>
+<p>AI characters can use preset lines. When a language model is enabled, we may send it game events, nicknames, chat messages and summaries of past games to generate replies. AI-generated content is labelled as AI.</p>
 <h2>3. Use and sharing</h2>
 <p>We use this information only to run the game, keep accounts secure, moderate content and comply with the law. We do not sell personal information, do not track you across apps and do not show personalised ads. See the <a href="/legal/sdks?lang=en">third-party SDK list</a>.</p>
 <h2>4. Retention</h2>
 <p>Login and chat logs are deleted after they are no longer needed.</p>
 <h2>5. Your rights</h2>
-<p>You can change your nickname and settings under Account, and <b>delete your account</b> at any time. Deleting it removes your profile, coin history and AI memories; records the law requires us to keep are kept only for the required period.</p>
+<p>You can change your nickname and settings under Account, and <b>delete your account</b> at any time. Deletion removes your profile, wallet and AI memories. For accounting, we retain coin transactions after removing the original player ID and additional details. We keep legally required records for the required period.</p>
 <h2>6. Children</h2>
 <p>The game is not directed at children under 13.</p>
 <h2>7. Contact</h2>
@@ -180,7 +180,7 @@ function privacyEn(): string {
 function termsEn(): string {
   return page(
     'terms',
-    `<h2>1. The service</h2><p>The game offers Mahjong (Sichuan Bloody Battle rules) against AI players. Everyone else at the table is an AI character.</p>
+    `<h2>1. The service</h2><p>Mahjong currently supports Sichuan Bloody Battle rules. You can play against AI characters or join other people at a friends’ table. Other players can see your nickname, avatar and chat messages.</p>
 <h2>2. Coins</h2><p>Coins are free in-game points for entertainment. <b>They cannot be bought with real money, exchanged for cash or anything else, or transferred between players.</b> We may change the coin rules; coins are removed when you delete your account.</p>
 <h2>3. Conduct</h2><p>Do not post illegal, sexual, violent, insulting or harassing content, or content that infringes others' rights. We may block messages, restrict chat or suspend accounts that break these rules.</p>
 <h2>4. AI-generated content</h2><p>The AI players' lines are generated by AI for entertainment and do not represent our views. Long-press a speech bubble to report anything inappropriate.</p>

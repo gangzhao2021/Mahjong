@@ -3,6 +3,7 @@
  * before any device identifier is generated or personal data is sent.
  * Declining keeps the offline tutorial available.
  */
+import { CONSENT_VERSION } from '@mahjong/protocol';
 import { colors, pressed as pressFeedback } from '../theme';
 import { ArrowUpRight, BookOpen, Check, FileText, Layers, ShieldCheck } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,8 +18,6 @@ import { MIN_AGE, SERVER_HTTP } from '../config';
 import { getLocale, T } from '../strings';
 
 const KEY = 'mahjong.consent';
-/** Bump when the policy changes materially, so players are asked again. */
-export const CONSENT_VERSION = '2026-10-07';
 
 export async function loadConsent(): Promise<boolean> {
   try {

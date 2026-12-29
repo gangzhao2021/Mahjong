@@ -20,9 +20,9 @@
 - [ ] 依照[登录联调说明](device-testing.md#登录联调)在 EAS 设置两版各自的包名和 HTTPS 地址，在对应的服务端环境运行 `pnpm auth:check global --online` 或 `pnpm auth:check china --online`。核对真机的授权回调、绑定和撤销。
 - [ ] 把 `eas.json` 的 `ascAppId` 换成正式值。
 - [ ] 用录制或授权的音效和音乐替换 `apps/mobile/assets/sounds`（现在是程序合成的占位声音）。
-- [ ] 请法务审核 `/legal/privacy`、`/legal/terms`、`/legal/sdks`（`apps/server/src/legal.ts`），补全运营主体和联系方式，去掉“草案”标记。政策有实质变化时，修改 `ConsentScreen.tsx` 里的 `CONSENT_VERSION`，让玩家重新同意。
-- [ ] 核对中国区隐私草案中“只保存核验结果和出生年份”的表述。实名流程目前会写入完整出生日期和证件号哈希（`apps/server/src/accounts/accounts.ts` 中的 `birth_date`、`id_hash`）。发布前统一实际存储与披露范围。
-- [ ] 核对中英文用户协议中其他玩家均为 AI 的表述，明确好友房可有真人同桌。
+- [ ] 请法务审核 `/legal/privacy`、`/legal/terms`、`/legal/sdks`（`apps/server/src/legal.ts`），补全运营主体和联系方式，去掉“草案”标记。政策有实质变化时，修改 `packages/protocol/src/index.ts` 里的 `CONSENT_VERSION`，让玩家重新同意。
+- [ ] 请法务确认完整出生日期、证件号哈希、监护人同意记录及去标识化流水的保留范围与期限。
+- [ ] 在旧版本升级的真机上确认重新展示同意页，核对好友房真人同桌和聊天可见范围。
 - [ ] 年龄分级问卷按“模拟赌博”如实填写（iOS 预计 12+/17+，Google Play Teen 及以上）。
 - [ ] Apple 隐私标签和 Google 数据安全表单要声明：账号标识、游客随机设备标识、游戏数据、聊天内容（会发给大模型服务）、崩溃诊断。没有跨应用追踪，不需要 ATT 弹窗。
 - [ ] 准备审核用的演示账号（游客登录即可），并在审核备注里说明：金币不能购买、兑换或转让。
