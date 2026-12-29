@@ -235,7 +235,8 @@ export class Lobby {
     socket.on('close', () => {
       if (!player) return;
       this.rooms.get(player.id)?.detach(socket);
-      this.sockets.get(player.id)?.delete(socket);
+      const connections = this.sockets.get(player.id);
+      if (connections?.delete(socket) && !connections.size) this.releaseConnections(player.id);
       const waiting = this.friends.tableOf(player.id);
       if (waiting) this.friends.broadcast(waiting);
       void sessionId?.then(async (id) => {
@@ -460,7 +461,12 @@ export class Lobby {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: 'error', code: 'unauthorized', message: 'Session ended' } satisfies ServerMessage));
       socket.close();
     }
+    this.releaseConnections(playerId);
+  }
+
+  private releaseConnections(playerId: string): void {
     this.sockets.delete(playerId);
+    this.languages.delete(playerId);
   }
 
   private async createRoom(player: PlayerRow, plan: GamePlan, socket: WebSocket): Promise<void> {
