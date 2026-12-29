@@ -96,6 +96,21 @@ describe('memory store', () => {
     expect((await store.load('p1', ['laowang'])).get('laowang')!.events.map((e) => e.summary)).toEqual(['A', 'B', 'S']);
   });
 
+  it('keeps a directed statement when later questions would crowd it out', async () => {
+    const { store } = await storeWithPlayer();
+    await store.recordHand('p1', 'g1', [delta(), delta({ characterId: 'aqiang' })], [], noStats);
+    await store.recordQuote('p1', 'laowang', '我打牌只喝桂花茶。', 'g1');
+    const first = (await store.load('p1', ['laowang'])).get('laowang')!.events[0];
+    await store.markReferenced([first.id]);
+    await store.recordQuote('p1', 'laowang', '我打牌喝什么？', 'g2');
+    await store.recordQuote('p1', 'laowang', 'Remember?', 'g2');
+    const memories = await store.load('p1', ['laowang', 'aqiang']);
+    const events = memories.get('laowang')!.events;
+    expect(events).toHaveLength(2);
+    expect(events).toContainEqual(first);
+    expect(memories.get('aqiang')!.events).toEqual([]);
+  });
+
   it('caps stored events per character and quotes per player', async () => {
     const { store } = await storeWithPlayer();
     const many = Array.from({ length: MAX_EVENTS_PER_PAIR + 10 }, (_, i) => ({ characterId: 'laowang', kind: 'dealt_in' as const, summary: `e${i}`, importance: i / 100 }));

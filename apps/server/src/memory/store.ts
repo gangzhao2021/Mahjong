@@ -241,6 +241,15 @@ export class MemoryStore {
         const quote = personal.find(({ e }) => e.kind === 'notable_quote');
         if (quote) own.push(quote);
       }
+      // Avoid filling every available quote slot with follow-up questions.
+      // Reuse a quote slot from this relationship, never a hand or shared slot.
+      const quotes = own.filter(({ e }) => e.kind === 'notable_quote');
+      const isQuestion = (e: EventRow) => /[?？]\s*」?$/u.test(e.summary);
+      const lastQuote = quotes.at(-1);
+      if (lastQuote && quotes.every(({ e }) => isQuestion(e))) {
+        const statement = personal.find(({ e }) => e.kind === 'notable_quote' && !isQuestion(e));
+        if (statement) own[own.indexOf(lastQuote)] = statement;
+      }
       const lastSeen = r ? toDate(r.last_seen_at) : null;
       const grudgeStrength = r ? fade(r.grudge_strength, toDate(r.grudge_at), now, GRUDGE_HALF_LIFE_DAYS) : 0;
       result.set(id, {
